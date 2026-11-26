@@ -84,7 +84,6 @@ def report_stop(delivery_note, status, latitude=None, longitude=None,
 def live_positions():
     """Latest point per driver in the last 15 minutes. For the manager map."""
     frappe.only_for(("Fleet Manager", "System Manager"))
-    since = add_days(now_datetime(), 0)
     rows = frappe.db.sql(
         """SELECT l.driver, l.latitude, l.longitude, l.recorded_at, l.speed_mps, l.battery_pct, l.is_mock
            FROM `tabDriver Location Log` l
@@ -113,3 +112,67 @@ def trip_track(delivery_trip):
 def archive_old_logs():
     """Delete location points older than 90 days."""
     frappe.db.delete("Driver Location Log", {"recorded_at": ["<", add_days(now_datetime(), -90)]})
+
+
+@frappe.whitelist()
+def kpis():
+    """Numbers for the manager dashboard (today)."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    today = frappe.utils.today()
+    live = live_positions()
+    proofs = frappe.get_all("Delivery Proof", filters={"creation": [">=", today]},
+                            fields=["status", "cash_collected"])
+    delivered = [p for p in proofs if p["status"] == "Delivered"]
+    return {
+        "drivers_active": len([x for x in live if x["state"] != "offline"]),
+        "drivers_total": len(live),
+        "delivered": len(delivered),
+        "failed": len([p for p in proofs if p["status"] == "Failed"]),
+        "cash_collected": sum((p["cash_collected"] or 0) for p in delivered),
+    }
+
+
+@frappe.whitelist()
+def alerts():
+    """Simple alerts: drivers offline > 10 min, or stopped (speed ~0) for > 20 min."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    now = now_datetime()
+    out = []
+    for r in live_positions():
+        age = (now - get_datetime(r["recorded_at"])).total_seconds() / 60
+        if age > 10:
+            out.append({"driver": r["driver"], "type": "offline", "minutes": int(age)})
+            continue
+        if (r["speed_mps"] or 0) < 0.5:
+            since = frappe.db.sql(
+                """SELECT MIN(recorded_at) FROM `tabDriver Location Log`
+                   WHERE driver=%s AND recorded_at >= DATE_SUB(%s, INTERVAL 60 MINUTE)
+                   AND recorded_at > COALESCE((SELECT MAX(recorded_at) FROM `tabDriver Location Log`
+                        WHERE driver=%s AND speed_mps >= 0.5), '2000-01-01')""",
+                (r["driver"], now, r["driver"]))[0][0]
+            if since:
+                stopped = (now - get_datetime(since)).total_seconds() / 60
+                if stopped > 20:
+                    out.append({"driver": r["driver"], "type": "stopped", "minutes": int(stopped)})
+    return out
+
+
+@frappe.whitelist(methods=["POST"])
+def attach_proof(proof, kind, filename, content_b64):
+    """Attach a signature or photo (base64) to a Delivery Proof created by this driver."""
+    import base64
+
+    drv = _driver_for_user()
+    if kind not in ("signature", "photo"):
+        frappe.throw(_("Invalid kind"))
+    doc = frappe.get_doc("Delivery Proof", proof)
+    if doc.driver != drv:
+        frappe.throw(_("Not your delivery"), frappe.PermissionError)
+    data = base64.b64decode(content_b64)
+    if len(data) > 5 * 1024 * 1024:
+        frappe.throw(_("File too large"))
+    f = frappe.get_doc({"doctype": "File", "file_name": filename, "content": data,
+                        "attached_to_doctype": "Delivery Proof", "attached_to_name": proof,
+                        "attached_to_field": kind, "is_private": 1}).insert(ignore_permissions=True)
+    doc.db_set(kind, f.file_url)
+    return {"file_url": f.file_url}

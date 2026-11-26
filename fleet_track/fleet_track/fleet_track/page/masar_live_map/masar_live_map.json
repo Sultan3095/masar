@@ -1,0 +1,5 @@
+{
+ "doctype": "Page", "name": "masar-live-map", "page_name": "masar-live-map",
+ "title": "Masar Live Map", "module": "Fleet Track", "standard": "Yes", "icon": "map",
+ "roles": [{"role": "System Manager"}, {"role": "Fleet Manager"}]
+}
