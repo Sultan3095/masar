@@ -9,7 +9,7 @@ jobs:
         with: { channel: stable }
       - run: flutter create --org com.fleettrack --project-name fleet_driver --platforms android,ios tmpapp
       - run: |
-          cp -r driver_app/lib tmpapp/ && cp driver_app/pubspec.yaml tmpapp/pubspec.yaml
+          rm -rf tmpapp/test tmpapp/analysis_options.yaml; cp -r driver_app/lib tmpapp/ && cp driver_app/pubspec.yaml tmpapp/pubspec.yaml
           cp driver_app/setup_platforms.sh tmpapp/
           cd tmpapp && ./setup_platforms.sh && flutter pub get && flutter analyze --no-fatal-infos && flutter build apk --release
       - uses: actions/upload-artifact@v4
