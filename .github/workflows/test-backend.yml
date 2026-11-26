@@ -29,7 +29,9 @@ jobs:
           bench set-config -g redis_queue redis://127.0.0.1:6379
           bench set-config -g redis_socketio redis://127.0.0.1:6379
           bench get-app --branch version-15 erpnext
-          bench get-app fleet_track $GITHUB_WORKSPACE/fleet_track
+          cp -r $GITHUB_WORKSPACE/fleet_track apps/fleet_track
+          ./env/bin/pip install -q -e apps/fleet_track
+          echo fleet_track >> sites/apps.txt
           bench new-site t.local --db-root-password root --admin-password admin --install-app erpnext
           bench --site t.local install-app fleet_track
       - name: Smoke test
