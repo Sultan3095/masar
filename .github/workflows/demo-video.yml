@@ -29,5 +29,6 @@ jobs:
           name: masar-demo-video
           path: |
             demo.mp4
-            shot*.png
+            stills
+            t_launch.txt
             logcat.txt

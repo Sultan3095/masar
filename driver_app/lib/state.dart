@@ -1,0 +1,154 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import 'api.dart';
+import 'tracker.dart';
+
+const _ar = {
+  'app': 'مسار', 'tagline': 'تتبع وتسليم بدون تعقيد',
+  'server': 'عنوان السيرفر', 'user': 'اسم المستخدم', 'pass': 'كلمة المرور',
+  'signin_driver': 'دخول كسائق', 'signin_mgr': 'عرض المدير',
+  'today': 'رحلة اليوم', 'hello': 'صباح الخير', 'stops': 'توقفات', 'done': 'تم',
+  'start_shift': 'ابدأ الوردية', 'end_shift': 'أنهِ الوردية', 'tracking_on': 'التتبع شغال',
+  'tracking_off': 'التتبع متوقف', 'pending': 'في الانتظار', 'arrived': 'وصلت', 'delivered': 'تم التسليم',
+  'failed': 'فشل التسليم', 'navigate': 'ملاحة', 'btn_arrived': 'وصلت', 'btn_delivered': 'تم التسليم',
+  'btn_failed': 'فشل التسليم', 'amount': 'المبلغ المطلوب', 'signature': 'توقيع العميل',
+  'clear': 'مسح', 'photo': 'صورة التسليم', 'photo_ok': 'تم التقاط الصورة', 'cash': 'المبلغ المحصل',
+  'confirm': 'تأكيد التسليم', 'reason': 'سبب الفشل', 'r1': 'العميل غير موجود', 'r2': 'رفض الاستلام',
+  'r3': 'العنوان غير صحيح', 'r4': 'المحل مقفول', 'confirm_fail': 'تأكيد',
+  'summary': 'ملخص الوردية', 'distance': 'المسافة', 'duration': 'المدة', 'collected': 'المحصّل',
+  'open_maps': 'افتح في خرائط جوجل', 'eta': 'الوصول', 'route': 'المسار',
+  'overview': 'نظرة عامة', 'live_map': 'الخريطة الحية', 'drivers': 'السائقين',
+  'active': 'سائق شغال', 'deliveries': 'تسليمات اليوم', 'on_time': 'في الميعاد', 'cash_today': 'تحصيل اليوم',
+  'alerts': 'تنبيهات', 'moving': 'يتحرك', 'stopped': 'واقف', 'offline': 'أوفلاين',
+  'sample': 'بيانات تجريبية', 'lang': 'EN', 'close': 'إغلاق', 'km': 'كم', 'egp': 'ج.م',
+  'a1': 'أحمد واقف ٢٥ دقيقة', 'a2': 'محمد خرج من المسار', 'a3': 'خالد أوفلاين من ١٠ دقائق',
+};
+const _en = {
+  'app': 'Masar', 'tagline': 'Tracking and delivery, simplified',
+  'server': 'Server address', 'user': 'Username', 'pass': 'Password',
+  'signin_driver': 'Sign in as driver', 'signin_mgr': 'Manager view',
+  'today': "Today's trip", 'hello': 'Good morning', 'stops': 'stops', 'done': 'done',
+  'start_shift': 'Start shift', 'end_shift': 'End shift', 'tracking_on': 'Tracking is on',
+  'tracking_off': 'Tracking is off', 'pending': 'Pending', 'arrived': 'Arrived', 'delivered': 'Delivered',
+  'failed': 'Failed', 'navigate': 'Navigate', 'btn_arrived': 'I have arrived', 'btn_delivered': 'Delivered',
+  'btn_failed': 'Failed', 'amount': 'Amount due', 'signature': 'Customer signature',
+  'clear': 'Clear', 'photo': 'Delivery photo', 'photo_ok': 'Photo captured', 'cash': 'Cash collected',
+  'confirm': 'Confirm delivery', 'reason': 'Failure reason', 'r1': 'Customer not there', 'r2': 'Refused delivery',
+  'r3': 'Wrong address', 'r4': 'Shop closed', 'confirm_fail': 'Confirm',
+  'summary': 'Shift summary', 'distance': 'Distance', 'duration': 'Duration', 'collected': 'Collected',
+  'open_maps': 'Open in Google Maps', 'eta': 'ETA', 'route': 'Route',
+  'overview': 'Overview', 'live_map': 'Live map', 'drivers': 'Drivers',
+  'active': 'drivers active', 'deliveries': 'Deliveries today', 'on_time': 'On time', 'cash_today': 'Cash today',
+  'alerts': 'Alerts', 'moving': 'Moving', 'stopped': 'Stopped', 'offline': 'Offline',
+  'sample': 'Sample data', 'lang': 'عربي', 'close': 'Close', 'km': 'km', 'egp': 'EGP',
+  'a1': 'Ahmed stopped for 25 min', 'a2': 'Mohamed left the route', 'a3': 'Khaled offline for 10 min',
+};
+
+class Stop {
+  final int idx;
+  final String customer, address, dn;
+  final LatLng pos;
+  final double amount;
+  final String eta;
+  String status = 'pending';
+  String? reason;
+  Stop(this.idx, this.customer, this.address, this.dn, this.pos, this.amount, this.eta);
+}
+
+class Drv {
+  final String name;
+  LatLng pos;
+  String state;
+  double dx, dy;
+  Drv(this.name, this.pos, this.state, this.dx, this.dy);
+}
+
+class AppState extends ChangeNotifier {
+  final api = Api();
+  late final tracker = Tracker(api);
+  String lang = 'ar';
+  String role = '';
+  bool shiftOn = false;
+  List<Stop> stops = [];
+  final cmd = ValueNotifier<String>('');
+  final caption = ValueNotifier<String>('');
+  final mgrTab = ValueNotifier<int>(0);
+  List<Drv> drivers = [];
+  Timer? _tick;
+  double collected = 0;
+
+  String t(String k) => (lang == 'ar' ? _ar : _en)[k] ?? k;
+  void toggleLang() { lang = lang == 'ar' ? 'en' : 'ar'; notifyListeners(); }
+
+  int get doneCount => stops.where((s) => s.status == 'delivered' || s.status == 'failed').length;
+
+  void loadSample() {
+    stops = [
+      Stop(1, lang == 'ar' ? 'سوبر ماركت النور' : 'Al-Nour Supermarket', lang == 'ar' ? 'مدينة نصر، القاهرة' : 'Nasr City, Cairo', 'DN-0231', const LatLng(30.0626, 31.3300), 4500, '10:45'),
+      Stop(2, lang == 'ar' ? 'مخزن الأمل' : 'Al-Amal Store', lang == 'ar' ? 'مصر الجديدة، القاهرة' : 'Heliopolis, Cairo', 'DN-0232', const LatLng(30.0900, 31.3200), 2800, '11:20'),
+      Stop(3, lang == 'ar' ? 'بقالة السلام' : 'Al-Salam Grocery', lang == 'ar' ? 'المعادي، القاهرة' : 'Maadi, Cairo', 'DN-0233', const LatLng(29.9600, 31.2500), 3200, '11:50'),
+      Stop(4, lang == 'ar' ? 'ماركت الفجر' : 'Al-Fajr Market', lang == 'ar' ? 'الجيزة' : 'Giza', 'DN-0234', const LatLng(30.0100, 31.2100), 1900, '12:30'),
+    ];
+    notifyListeners();
+  }
+
+  void loadDrivers() {
+    final r = Random(7);
+    final names = lang == 'ar'
+        ? ['أحمد', 'محمد', 'خالد', 'محمود', 'يوسف', 'عمر', 'حسن', 'إبراهيم']
+        : ['Ahmed', 'Mohamed', 'Khaled', 'Mahmoud', 'Youssef', 'Omar', 'Hassan', 'Ibrahim'];
+    drivers = [
+      for (var i = 0; i < names.length; i++)
+        Drv(names[i], LatLng(30.0 + r.nextDouble() * 0.12, 31.2 + r.nextDouble() * 0.2),
+            i == 1 ? 'stopped' : (i == 2 ? 'offline' : 'moving'),
+            (r.nextDouble() - 0.5) * 0.0012, (r.nextDouble() - 0.5) * 0.0012)
+    ];
+    _tick?.cancel();
+    _tick = Timer.periodic(const Duration(milliseconds: 800), (_) {
+      for (final d in drivers) {
+        if (d.state == 'moving') d.pos = LatLng(d.pos.latitude + d.dx, d.pos.longitude + d.dy);
+      }
+      notifyListeners();
+    });
+  }
+
+  void stopTick() { _tick?.cancel(); }
+
+  Future<void> loadReal() async {
+    try {
+      final trips = await api.myTrips();
+      final out = <Stop>[];
+      for (final tr in trips) {
+        for (final s in (tr['stops'] as List<dynamic>)) {
+          out.add(Stop(out.length + 1, '${s['customer'] ?? ''}', '${s['address'] ?? ''}', '${s['delivery_note'] ?? ''}',
+              LatLng((s['lat'] ?? 30.0).toDouble(), (s['lng'] ?? 31.2).toDouble()), 0, '${s['estimated_arrival'] ?? ''}'));
+        }
+      }
+      stops = out;
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> toggleShift() async {
+    shiftOn = !shiftOn;
+    if (!kDemo) {
+      if (shiftOn) { await tracker.start(null); } else { await tracker.stop(); }
+    }
+    notifyListeners();
+  }
+
+  Future<void> setStatus(Stop s, String st, {String? reason, double cash = 0, double? lat, double? lng}) async {
+    s.status = st;
+    s.reason = reason;
+    if (st == 'delivered') collected += cash;
+    notifyListeners();
+    if (!kDemo && s.dn.isNotEmpty) {
+      final m = {'arrived': 'Arrived', 'delivered': 'Delivered', 'failed': 'Failed'}[st]!;
+      try { await api.reportStop(s.dn, m, reason: reason, cash: cash, lat: lat, lng: lng); } catch (_) {}
+    }
+  }
+}
+
+final S = AppState();
