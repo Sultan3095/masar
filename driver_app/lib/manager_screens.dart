@@ -70,7 +70,7 @@ class _Overview extends StatelessWidget {
     return ListView(padding: const EdgeInsets.all(18), children: [
       GridView.count(
         crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-        crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.35,
+        crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.05,
         children: [
           _Kpi(Icons.local_shipping_rounded, C.teal, const CountUp(18, style: big), S.t('active')),
           _Kpi(Icons.inventory_2_rounded, C.green, const CountUp(142, suffix: '/180', style: big), S.t('deliveries')),
