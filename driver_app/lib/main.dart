@@ -40,7 +40,7 @@ class _AppState extends State<App> {
           child!,
           if (kDemo)
             Positioned(
-              left: 0, right: 0, top: 0,
+              left: 0, right: 0, bottom: 0,
               child: SafeArea(
                 child: ValueListenableBuilder<String>(
                   valueListenable: S.caption,
@@ -50,7 +50,7 @@ class _AppState extends State<App> {
                         ? const SizedBox.shrink(key: ValueKey('none'))
                         : Container(
                             key: ValueKey(v),
-                            margin: const EdgeInsets.fromLTRB(40, 4, 40, 0),
+                            margin: const EdgeInsets.fromLTRB(24, 0, 24, 78),
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(color: const Color(0xE6000000), borderRadius: BorderRadius.circular(14)),
                             child: Directionality(
