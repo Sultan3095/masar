@@ -1,0 +1,115 @@
+"""Fleet Track REST API. Call as /api/method/fleet_track.fleet_track.api.<name>.
+UNTESTED against a live site."""
+import json
+
+import frappe
+from frappe import _
+from frappe.utils import add_days, get_datetime, now_datetime
+
+
+def _driver_for_user():
+    emp = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
+    drv = frappe.db.get_value("Driver", {"employee": emp}, "name") if emp else None
+    if not drv:
+        frappe.throw(_("No Driver is linked to this user"), frappe.PermissionError)
+    return drv
+
+
+@frappe.whitelist()
+def my_trips():
+    """Today's Delivery Trips with stops for the logged-in driver."""
+    drv = _driver_for_user()
+    trips = frappe.get_all(
+        "Delivery Trip",
+        filters={"driver": drv, "docstatus": ["<", 2], "departure_time": [">=", frappe.utils.today()]},
+        fields=["name", "status", "departure_time", "vehicle"],
+    )
+    for t in trips:
+        t["stops"] = frappe.get_all(
+            "Delivery Stop",
+            filters={"parent": t["name"]},
+            fields=["idx", "customer", "address", "delivery_note", "visited", "estimated_arrival", "lat", "lng"],
+            order_by="idx asc",
+        )
+    return trips
+
+
+@frappe.whitelist(methods=["POST"])
+def push_locations(points):
+    """Batch upload. points: JSON list of {recorded_at, latitude, longitude,
+    accuracy_m, speed_mps, battery_pct, is_mock, delivery_trip}.
+    Safe to retry: duplicates (same driver+recorded_at) are skipped."""
+    drv = _driver_for_user()
+    if isinstance(points, str):
+        points = json.loads(points)
+    if len(points) > 500:
+        frappe.throw(_("Max 500 points per batch"))
+    saved = 0
+    for p in points:
+        ts = get_datetime(p["recorded_at"])
+        if frappe.db.exists("Driver Location Log", {"driver": drv, "recorded_at": ts}):
+            continue
+        frappe.get_doc({
+            "doctype": "Driver Location Log", "driver": drv,
+            "delivery_trip": p.get("delivery_trip"), "recorded_at": ts,
+            "latitude": p["latitude"], "longitude": p["longitude"],
+            "accuracy_m": p.get("accuracy_m"), "speed_mps": p.get("speed_mps"),
+            "battery_pct": p.get("battery_pct"), "is_mock": 1 if p.get("is_mock") else 0,
+        }).insert(ignore_permissions=True)
+        saved += 1
+    return {"received": len(points), "saved": saved}
+
+
+@frappe.whitelist(methods=["POST"])
+def report_stop(delivery_note, status, latitude=None, longitude=None,
+                failure_reason=None, cash_collected=0, signature=None, photo=None):
+    """Driver reports Arrived / Delivered / Failed for a Delivery Note."""
+    drv = _driver_for_user()
+    if status not in ("Arrived", "Delivered", "Failed"):
+        frappe.throw(_("Invalid status"))
+    if status == "Failed" and not failure_reason:
+        frappe.throw(_("Failure reason is required"))
+    proof = frappe.get_doc({
+        "doctype": "Delivery Proof", "delivery_note": delivery_note, "driver": drv,
+        "status": status, "failure_reason": failure_reason,
+        "latitude": latitude, "longitude": longitude,
+        "cash_collected": cash_collected, "signature": signature, "photo": photo,
+    }).insert(ignore_permissions=True)
+    # Payment Entry creation is intentionally NOT automatic yet: accounts
+    # mapping (mode of payment, cash account) must be configured per company.
+    return {"proof": proof.name}
+
+
+@frappe.whitelist()
+def live_positions():
+    """Latest point per driver in the last 15 minutes. For the manager map."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    since = add_days(now_datetime(), 0)
+    rows = frappe.db.sql(
+        """SELECT l.driver, l.latitude, l.longitude, l.recorded_at, l.speed_mps, l.battery_pct, l.is_mock
+           FROM `tabDriver Location Log` l
+           JOIN (SELECT driver, MAX(recorded_at) m FROM `tabDriver Location Log`
+                 WHERE recorded_at >= DATE_SUB(NOW(), INTERVAL 1 DAY) GROUP BY driver) x
+             ON x.driver = l.driver AND x.m = l.recorded_at""",
+        as_dict=True,
+    )
+    now = now_datetime()
+    for r in rows:
+        age = (now - get_datetime(r["recorded_at"])).total_seconds()
+        r["state"] = "offline" if age > 900 else ("stopped" if (r["speed_mps"] or 0) < 0.5 else "moving")
+    return rows
+
+
+@frappe.whitelist()
+def trip_track(delivery_trip):
+    """Ordered points for route replay."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    return frappe.get_all(
+        "Driver Location Log", filters={"delivery_trip": delivery_trip},
+        fields=["recorded_at", "latitude", "longitude", "speed_mps"], order_by="recorded_at asc", limit=20000,
+    )
+
+
+def archive_old_logs():
+    """Delete location points older than 90 days."""
+    frappe.db.delete("Driver Location Log", {"recorded_at": ["<", add_days(now_datetime(), -90)]})

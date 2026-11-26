@@ -1,0 +1,19 @@
+{
+ "doctype": "DocType", "name": "Driver Location Log", "module": "Fleet Track",
+ "autoname": "hash", "creation": "2026-11-26 00:00:00", "modified": "2026-11-26 00:00:00",
+ "engine": "InnoDB", "track_changes": 0, "istable": 0,
+ "fields": [
+  {"fieldname": "driver", "fieldtype": "Link", "label": "Driver", "options": "Driver", "in_list_view": 1, "reqd": 1, "search_index": 1},
+  {"fieldname": "delivery_trip", "fieldtype": "Link", "label": "Delivery Trip", "options": "Delivery Trip", "search_index": 1},
+  {"fieldname": "recorded_at", "fieldtype": "Datetime", "label": "Recorded At", "in_list_view": 1, "reqd": 1, "search_index": 1},
+  {"fieldname": "latitude", "fieldtype": "Float", "label": "Latitude", "precision": "7", "reqd": 1},
+  {"fieldname": "longitude", "fieldtype": "Float", "label": "Longitude", "precision": "7", "reqd": 1},
+  {"fieldname": "accuracy_m", "fieldtype": "Float", "label": "Accuracy (m)"},
+  {"fieldname": "speed_mps", "fieldtype": "Float", "label": "Speed (m/s)"},
+  {"fieldname": "battery_pct", "fieldtype": "Int", "label": "Battery %"},
+  {"fieldname": "is_mock", "fieldtype": "Check", "label": "Mock Location Detected"}
+ ],
+ "permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+                 {"role": "Fleet Manager", "read": 1}],
+ "sort_field": "recorded_at", "sort_order": "DESC"
+}
