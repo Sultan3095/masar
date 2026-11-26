@@ -1,4 +1,6 @@
 import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'theme.dart';
 
@@ -88,6 +90,21 @@ class SigPadState extends State<SigPad> {
         ),
       );
   void clear() => setState(pts.clear);
+
+  /// Renders the signature to PNG bytes (null if empty).
+  Future<Uint8List?> toPng() async {
+    if (!signed) return null;
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 600, 260), Paint()..color = Colors.white);
+    final paint = Paint()..color = Colors.black..strokeWidth = 4..strokeCap = StrokeCap.round;
+    for (var i = 0; i < pts.length - 1; i++) {
+      if (pts[i] != null && pts[i + 1] != null) canvas.drawLine(pts[i]!, pts[i + 1]!, paint);
+    }
+    final img = await rec.endRecording().toImage(600, 260);
+    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+    return bd?.buffer.asUint8List();
+  }
 }
 
 class _SigPainter extends CustomPainter {

@@ -139,14 +139,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setStatus(Stop s, String st, {String? reason, double cash = 0, double? lat, double? lng}) async {
+  Future<void> setStatus(Stop s, String st, {String? reason, double cash = 0, double? lat, double? lng, List<int>? photo, List<int>? signature}) async {
     s.status = st;
     s.reason = reason;
     if (st == 'delivered') collected += cash;
     notifyListeners();
     if (!kDemo && s.dn.isNotEmpty) {
       final m = {'arrived': 'Arrived', 'delivered': 'Delivered', 'failed': 'Failed'}[st]!;
-      try { await api.reportStop(s.dn, m, reason: reason, cash: cash, lat: lat, lng: lng); } catch (_) {}
+      try {
+        final proof = await api.reportStop(s.dn, m, reason: reason, cash: cash, lat: lat, lng: lng);
+        if (proof != null && photo != null) await api.attachProof(proof, 'photo', 'photo.jpg', photo);
+        if (proof != null && signature != null) await api.attachProof(proof, 'signature', 'signature.png', signature);
+      } catch (_) {}
     }
   }
 }

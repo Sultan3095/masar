@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
@@ -299,6 +300,7 @@ class DeliverySheet extends StatefulWidget {
 class _DeliverySheetState extends State<DeliverySheet> {
   final sig = GlobalKey<SigPadState>();
   bool photo = false;
+  List<int>? photoBytes;
   late final TextEditingController cash = TextEditingController(text: kDemo ? '' : widget.s.amount.round().toString());
   @override
   void initState() {
@@ -315,8 +317,19 @@ class _DeliverySheetState extends State<DeliverySheet> {
     if (mounted) confirm();
   }
 
+  Future<void> takePhoto() async {
+    if (kDemo) { setState(() => photo = true); return; }
+    try {
+      final x = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1280, imageQuality: 70);
+      if (x == null) return;
+      photoBytes = await x.readAsBytes();
+      if (mounted) setState(() => photo = true);
+    } catch (_) {}
+  }
+
   Future<void> confirm() async {
-    await S.setStatus(widget.s, 'delivered', cash: double.tryParse(cash.text) ?? 0);
+    final sigBytes = kDemo ? null : await sig.currentState?.toPng();
+    await S.setStatus(widget.s, 'delivered', cash: double.tryParse(cash.text) ?? 0, photo: photoBytes, signature: sigBytes);
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -332,7 +345,7 @@ class _DeliverySheetState extends State<DeliverySheet> {
             const SizedBox(height: 6),
             Text(S.t('photo'), style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            AnimatedContainer(
+            GestureDetector(onTap: takePhoto, child: AnimatedContainer(
               duration: const Duration(milliseconds: 400),
               height: 110,
               decoration: BoxDecoration(
@@ -345,7 +358,7 @@ class _DeliverySheetState extends State<DeliverySheet> {
                     ? Row(key: const ValueKey('ok'), mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.check_circle_rounded, color: C.teal), const SizedBox(width: 8), Text(S.t('photo_ok'))])
                     : const Icon(Icons.photo_camera_rounded, key: ValueKey('cam'), size: 36, color: C.sub),
               )),
-            ),
+            )),
             const SizedBox(height: 16),
             Text(S.t('cash'), style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),

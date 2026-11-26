@@ -51,9 +51,10 @@ class Api {
     return r.statusCode == 200;
   }
 
-  Future<bool> reportStop(String dn, String status,
+  /// Returns the Delivery Proof name, or null on failure.
+  Future<String?> reportStop(String dn, String status,
       {double? lat, double? lng, String? reason, double cash = 0}) async {
-    if (kDemo) return true;
+    if (kDemo) return 'DEMO';
     final r = await http
         .post(_u('report_stop'),
             headers: _h,
@@ -62,6 +63,17 @@ class Api {
               'failure_reason': reason, 'cash_collected': cash,
             }))
         .timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) return null;
+    return (jsonDecode(r.body)['message']['proof'] as String?);
+  }
+
+  Future<bool> attachProof(String proof, String kind, String filename, List<int> bytes) async {
+    if (kDemo) return true;
+    final r = await http
+        .post(_u('attach_proof'),
+            headers: _h,
+            body: jsonEncode({'proof': proof, 'kind': kind, 'filename': filename, 'content_b64': base64Encode(bytes)}))
+        .timeout(const Duration(seconds: 60));
     return r.statusCode == 200;
   }
 }
