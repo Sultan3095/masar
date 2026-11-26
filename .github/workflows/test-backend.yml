@@ -46,3 +46,4 @@ jobs:
           cd ~/fb
           bench --site t.local execute frappe.client.get_list --kwargs '{"doctype":"Driver Location Log"}'
           bench --site t.local execute frappe.client.get_list --kwargs '{"doctype":"Delivery Proof"}'
+          bench --site t.local execute fleet_track.fleet_track.tests.smoke.run

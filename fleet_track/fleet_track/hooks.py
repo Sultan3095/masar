@@ -8,3 +8,5 @@ required_apps = ["erpnext"]
 scheduler_events = {
     "daily": ["fleet_track.fleet_track.api.archive_old_logs"],
 }
+
+after_install = "fleet_track.install.after_install"
