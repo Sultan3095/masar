@@ -25,7 +25,9 @@ jobs:
           profile: pixel_5
           script: bash demo.sh
       - uses: actions/upload-artifact@v4
-        with: { name: masar-demo-video, path: |
+        with:
+          name: masar-demo-video
+          path: |
             demo.mp4
             shot*.png
-            logcat.txt }
+            logcat.txt
