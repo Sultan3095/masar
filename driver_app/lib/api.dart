@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+const bool kDemo = bool.fromEnvironment('DEMO');
+
 class Api {
   String server = '', key = '', secret = '';
   Future<void> load() async {
@@ -19,7 +21,7 @@ class Api {
     server = s; key = k; secret = sec;
   }
 
-  bool get ready => server.isNotEmpty && key.isNotEmpty;
+  bool get ready => kDemo || (server.isNotEmpty && key.isNotEmpty);
   Map<String, String> get _h => {
         'Authorization': 'token $key:$secret',
         'Content-Type': 'application/json',
@@ -27,6 +29,16 @@ class Api {
   Uri _u(String m) => Uri.parse('$server/api/method/fleet_track.fleet_track.api.$m');
 
   Future<List<dynamic>> myTrips() async {
+    if (kDemo) {
+      return [
+        {'name': 'DT-0042 (demo data)', 'stops': [
+          {'idx': 1, 'customer': 'Al-Nour Supermarket', 'address': 'Nasr City, Cairo', 'delivery_note': 'DN-1', 'lat': 30.06, 'lng': 31.34},
+          {'idx': 2, 'customer': 'Al-Amal Store', 'address': 'Heliopolis, Cairo', 'delivery_note': 'DN-2', 'lat': 30.09, 'lng': 31.32},
+          {'idx': 3, 'customer': 'Al-Salam Grocery', 'address': 'Maadi, Cairo', 'delivery_note': 'DN-3', 'lat': 29.96, 'lng': 31.25},
+          {'idx': 4, 'customer': 'Al-Fajr Market', 'address': 'Giza', 'delivery_note': 'DN-4', 'lat': 30.01, 'lng': 31.21},
+        ]}
+      ];
+    }
     final r = await http.get(_u('my_trips'), headers: _h).timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     return jsonDecode(r.body)['message'] as List<dynamic>;
@@ -41,6 +53,7 @@ class Api {
 
   Future<bool> reportStop(String dn, String status,
       {double? lat, double? lng, String? reason, double cash = 0}) async {
+    if (kDemo) return true;
     final r = await http
         .post(_u('report_stop'),
             headers: _h,

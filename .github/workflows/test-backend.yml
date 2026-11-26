@@ -1,11 +1,18 @@
-name: Test Frappe app install
+name: Test Frappe app install (v15 and v16)
 on: [workflow_dispatch, push]
 jobs:
   install:
+    name: ERPNext ${{ matrix.branch }}
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { branch: version-15, python: "3.11", node: "18" }
+          - { branch: version-16, python: "3.14", node: "24" }
     services:
       mariadb:
-        image: mariadb:10.6
+        image: mariadb:11.8
         env: { MYSQL_ROOT_PASSWORD: root }
         ports: ["3306:3306"]
         options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=5s --health-retries=10
@@ -15,20 +22,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
+        with: { python-version: "${{ matrix.python }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: 18 }
+        with: { node-version: ${{ matrix.node }} }
       - name: Setup bench
         run: |
           sudo apt-get update && sudo apt-get install -y libmariadb-dev mariadb-client
           pip install frappe-bench
-          bench init --skip-redis-config-generation --frappe-branch version-15 ~/fb
+          bench init --skip-redis-config-generation --frappe-branch ${{ matrix.branch }} ~/fb
           cd ~/fb
           bench set-config -g db_host 127.0.0.1
           bench set-config -g redis_cache redis://127.0.0.1:6379
           bench set-config -g redis_queue redis://127.0.0.1:6379
           bench set-config -g redis_socketio redis://127.0.0.1:6379
-          bench get-app --branch version-15 https://github.com/frappe/erpnext
+          bench get-app --branch ${{ matrix.branch }} https://github.com/frappe/erpnext
           cp -r $GITHUB_WORKSPACE/fleet_track apps/fleet_track
           ./env/bin/pip install -q -e apps/fleet_track
           printf '\nfleet_track\n' >> sites/apps.txt
