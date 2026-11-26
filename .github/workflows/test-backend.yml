@@ -31,7 +31,7 @@ jobs:
           bench get-app --branch version-15 erpnext
           cp -r $GITHUB_WORKSPACE/fleet_track apps/fleet_track
           ./env/bin/pip install -q -e apps/fleet_track
-          echo fleet_track >> sites/apps.txt
+          printf '\nfleet_track\n' >> sites/apps.txt
           bench new-site t.local --db-root-password root --admin-password admin --install-app erpnext
           bench --site t.local install-app fleet_track
       - name: Smoke test
