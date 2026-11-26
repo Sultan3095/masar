@@ -114,6 +114,32 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  Map<String, dynamic> kpi = {};
+  List<dynamic> alertList = [];
+  String mgrError = '';
+
+  /// Real manager data from the ERPNext server, refreshed every 15 s.
+  Future<void> loadManagerReal() async {
+    Future<void> once() async {
+      try {
+        final pos = await api.livePositions();
+        drivers = [
+          for (final p in pos)
+            Drv('${p['driver']}', LatLng((p['latitude'] as num).toDouble(), (p['longitude'] as num).toDouble()), '${p['state']}', 0, 0)
+        ];
+        kpi = await api.kpis();
+        alertList = await api.alerts();
+        mgrError = '';
+      } catch (e) {
+        mgrError = '$e';
+      }
+      notifyListeners();
+    }
+    _tick?.cancel();
+    await once();
+    _tick = Timer.periodic(const Duration(seconds: 15), (_) => once());
+  }
+
   void stopTick() { _tick?.cancel(); }
 
   Future<void> loadReal() async {

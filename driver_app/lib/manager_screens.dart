@@ -26,7 +26,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     final pages = [const _Overview(), const _LiveMap(), const _Drivers()];
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [Text(S.t('app'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10), Chip2(S.t('sample'), C.amber)]),
+        title: Row(children: [Text(S.t('app'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10), if (kDemo) Chip2(S.t('sample'), C.amber)]),
         actions: [TextButton(onPressed: S.toggleLang, child: Text(S.t('lang'), style: const TextStyle(color: C.teal, fontWeight: FontWeight.w700)))],
       ),
       body: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(tab), child: pages[tab])),
@@ -72,16 +72,21 @@ class _Overview extends StatelessWidget {
         crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
         crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.05,
         children: [
-          _Kpi(Icons.local_shipping_rounded, C.teal, const CountUp(18, style: big), S.t('active')),
-          _Kpi(Icons.inventory_2_rounded, C.green, const CountUp(142, suffix: '/180', style: big), S.t('deliveries')),
-          _Kpi(Icons.schedule_rounded, C.amber, const CountUp(94, suffix: '%', style: big), S.t('on_time')),
-          _Kpi(Icons.payments_rounded, C.teal, const CountUp(48300, style: big), '${S.t('cash_today')} (${S.t('egp')})'),
+          _Kpi(Icons.local_shipping_rounded, C.teal, CountUp(kDemo ? 18 : ((S.kpi['drivers_active'] ?? 0) as num).toDouble(), style: big), S.t('active')),
+          _Kpi(Icons.inventory_2_rounded, C.green, kDemo ? const CountUp(142, suffix: '/180', style: big) : CountUp(((S.kpi['delivered'] ?? 0) as num).toDouble(), style: big), S.t('deliveries')),
+          _Kpi(Icons.schedule_rounded, C.amber, kDemo ? const CountUp(94, suffix: '%', style: big) : CountUp(((S.kpi['failed'] ?? 0) as num).toDouble(), style: big), kDemo ? S.t('on_time') : 'Failed'),
+          _Kpi(Icons.payments_rounded, C.teal, CountUp(kDemo ? 48300 : ((S.kpi['cash_collected'] ?? 0) as num).toDouble(), style: big), '${S.t('cash_today')} (${S.t('egp')})'),
         ],
       ),
       const SizedBox(height: 18),
       Text(S.t('alerts'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
       const SizedBox(height: 10),
-      for (final a in [['a1', C.amber, Icons.pause_circle_rounded], ['a2', C.red, Icons.alt_route_rounded], ['a3', C.red, Icons.signal_wifi_off_rounded]])
+      if (!kDemo) for (final a in S.alertList)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Panel(child: Row(children: [Icon(a['type'] == 'offline' ? Icons.signal_wifi_off_rounded : Icons.pause_circle_rounded, color: C.red), const SizedBox(width: 12), Expanded(child: Text('${a['driver']}: ${a['type']} ${a['minutes']} min'))])),
+        ),
+      if (kDemo) for (final a in [['a1', C.amber, Icons.pause_circle_rounded], ['a2', C.red, Icons.alt_route_rounded], ['a3', C.red, Icons.signal_wifi_off_rounded]])
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Panel(child: Row(children: [Icon(a[2] as IconData, color: a[1] as Color), const SizedBox(width: 12), Expanded(child: Text(S.t(a[0] as String)))])),

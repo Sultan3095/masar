@@ -76,4 +76,14 @@ class Api {
         .timeout(const Duration(seconds: 60));
     return r.statusCode == 200;
   }
+
+  Future<dynamic> _get(String m) async {
+    final r = await http.get(_u(m), headers: _h).timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'];
+  }
+
+  Future<List<dynamic>> livePositions() async => (await _get('live_positions')) as List<dynamic>;
+  Future<Map<String, dynamic>> kpis() async => (await _get('kpis')) as Map<String, dynamic>;
+  Future<List<dynamic>> alerts() async => (await _get('alerts')) as List<dynamic>;
 }

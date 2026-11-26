@@ -81,7 +81,7 @@ class _LoginState extends State<Login> {
               const SizedBox(height: 12),
               BigButton(S.t('signin_mgr'), Icons.dashboard_rounded, C.teal, outlined: true, onTap: () {
                 S.role = 'manager';
-                S.loadDrivers();
+                if (kDemo) { S.loadDrivers(); } else { S.loadManagerReal(); }
                 Navigator.of(context).pushReplacement(softRoute(const ManagerHome()));
               }),
               const SizedBox(height: 8),
