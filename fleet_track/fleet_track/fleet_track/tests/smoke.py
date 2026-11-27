@@ -59,7 +59,17 @@ def _make_delivery_note():
                customer_group="Masar Customers", territory="Masar Area")
     item = _mk("Item", "item_code", "MASAR-TEST-ITEM", item_name="Masar test item",
                item_group="Masar Items", stock_uom="Nos", is_stock_item=0)
+    year = str(frappe.utils.getdate().year)
+    if not frappe.db.exists("Fiscal Year", year):
+        frappe.get_doc({"doctype": "Fiscal Year", "year": year, "year_start_date": year + "-01-01",
+                        "year_end_date": year + "-12-31"}).insert(ignore_permissions=True)
+    cur = frappe.db.get_value("Company", company, "default_currency")
+    if not frappe.db.exists("Price List", "Masar Test Price List"):
+        frappe.get_doc({"doctype": "Price List", "price_list_name": "Masar Test Price List",
+                        "currency": cur, "selling": 1, "enabled": 1}).insert(ignore_permissions=True)
     dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": company,
+                         "currency": cur, "conversion_rate": 1, "selling_price_list": "Masar Test Price List",
+                         "price_list_currency": cur, "plc_conversion_rate": 1,
                          "items": [{"item_code": item, "qty": 1, "rate": 100}]}).insert(ignore_permissions=True)
     return dn.name
 
