@@ -315,3 +315,50 @@ def shift_close(from_date, to_date, driver=None, customer=None, shift=None, grou
     rows = get_data(from_date, to_date, driver or None, customer or None, shift or None, group_by)
     return {"group_by": group_by, "rows": [{k: (str(v) if k in ("start_time", "end_time") and v else v) for k, v in r.items()} for r in rows],
             "grand_total": sum(r["cash"] for r in rows)}
+
+
+@frappe.whitelist()
+def dashboard(from_date=None, to_date=None, company=None):
+    """KPIs and chart data for the manager app (same numbers as the ERPNext Masar dashboard)."""
+    frappe.only_for(("Fleet Manager", "Accounts Manager", "Accounts User", "System Manager"))
+    from fleet_track.fleet_track import metrics
+
+    return metrics.dashboard(from_date, to_date, company)
+
+
+def _card(key, fieldtype="Currency"):
+    from fleet_track.fleet_track import metrics
+
+    f, t = metrics.default_range()
+    k = metrics.kpis(f, t)
+    return {"value": k[key], "fieldtype": fieldtype}
+
+
+@frappe.whitelist()
+def card_sold():
+    return _card("sold")
+
+
+@frappe.whitelist()
+def card_collected():
+    return _card("collected")
+
+
+@frappe.whitelist()
+def card_outstanding():
+    return _card("outstanding")
+
+
+@frappe.whitelist()
+def card_overdue():
+    return _card("overdue")
+
+
+@frappe.whitelist()
+def card_collected_pct():
+    return _card("collected_pct", "Percent")
+
+
+@frappe.whitelist()
+def card_draft_cash():
+    return _card("draft_cash")

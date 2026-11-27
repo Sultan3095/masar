@@ -254,4 +254,20 @@ def run():
     _ok(abs(rows[0]["opening"] - 30107.51) < 0.01, "lease initial liability matches annuity formula")
     api.archive_old_logs()
     _ok(True, "archive_old_logs runs")
+    dash = api.dashboard()
+    _ok(round(dash["kpis"]["sold"]) == 17000, "dashboard KPI sold = 17,000")
+    _ok(round(dash["kpis"]["collected"]) >= 4500 + 700 - 1, "dashboard KPI collected counts submitted payments (4,500 + 700 advance)")
+    _ok(round(sum(dash["aging"]["outstanding"])) == round(dash["kpis"]["outstanding"]), "aging buckets add up to outstanding")
+    _ok(round(sum(dash["trend"]["sold"])) == 17000 and round(sum(dash["trend"]["collected"])) == round(dash["kpis"]["collected"]), "trend adds up to KPI totals")
+    _ok(round(sum(dash["by_driver"]["cash"])) == 175, "cash by driver adds up (175)")
+    _ok(round(dash["by_customer"]["sold"][0]) == 17000, "top customers lists the test customer with 17,000")
+    _ok(round(dash["kpis"]["draft_cash"]) == 125, "driver cash waiting review = 125 (draft Payment Entries)")
+    _ok(api.card_sold()["value"] == dash["kpis"]["sold"], "number card method returns the KPI")
+    from fleet_track.fleet_track.dashboard_chart_source.masar_metrics.masar_metrics import get as chart_get
+    for m in ("trend", "by_driver", "by_customer", "aging"):
+        c = chart_get(filters='{"metric": "%s"}' % m)
+        _ok(len(c["labels"]) == len(c["datasets"][0]["values"]), "chart source " + m + " returns matching labels and values")
+    for dt, nm in (("Workspace", "Masar"), ("Dashboard", "Masar"), ("Dashboard Chart", "Masar Sold vs Collected"),
+                   ("Number Card", "Masar Sold (month)"), ("Dashboard Chart Source", "Masar Metrics")):
+        _ok(bool(frappe.db.exists(dt, nm)), dt + " " + nm + " is installed")
     print("ALL API CHECKS PASSED")

@@ -1,0 +1,14 @@
+{
+ "doctype": "Number Card",
+ "name": "Masar Outstanding (month invoices)",
+ "label": "Outstanding (month invoices)",
+ "module": "Fleet Track",
+ "type": "Custom",
+ "method": "fleet_track.fleet_track.api.card_outstanding",
+ "is_public": 1,
+ "is_standard": 1,
+ "show_percentage_stats": 0,
+ "stats_time_interval": "Daily",
+ "filters_json": "[]",
+ "dynamic_filters_json": "[]"
+}
