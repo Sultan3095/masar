@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,6 +8,11 @@ import 'api.dart';
 import 'tracker.dart';
 
 const _ar = {
+  'g_sc': 'وردية وعميل', 'g_s': 'وردية', 'g_d': 'يوم', 'g_dr': 'سائق', 'g_c': 'عميل', 'g_drc': 'سائق وعميل',
+  'r_today': 'النهارده', 'r_7': '٧ أيام', 'r_month': 'الشهر', 'min': 'دقيقة', 'a_offline': 'أوفلاين', 'a_stopped': 'واقف',
+  'bad_login': 'السيرفر أو بيانات الدخول غلط', 'no_access': 'الحساب ده مش مربوط بسائق أو مدير', 'signin': 'دخول', 'signout': 'خروج',
+  'waiting_sync': 'في انتظار المزامنة', 'synced': 'تمت المزامنة', 'saved_offline': 'اتحفظ على الموبايل وهيتبعت لما النت يرجع', 'sync_now': 'زامن دلوقتي',
+  'api_key': 'مفتاح API', 'api_secret': 'السر',
   'app': 'مسار', 'tagline': 'تتبع وتسليم بدون تعقيد',
   'server': 'عنوان السيرفر', 'user': 'اسم المستخدم', 'pass': 'كلمة المرور',
   'signin_driver': 'دخول كسائق', 'signin_mgr': 'عرض المدير',
@@ -27,6 +34,11 @@ const _ar = {
   'a1': 'أحمد واقف ٢٥ دقيقة', 'a2': 'محمد خرج من المسار', 'a3': 'خالد أوفلاين من ١٠ دقائق',
 };
 const _en = {
+  'g_sc': 'Shift & customer', 'g_s': 'Shift', 'g_d': 'Day', 'g_dr': 'Driver', 'g_c': 'Customer', 'g_drc': 'Driver & customer',
+  'r_today': 'Today', 'r_7': '7 days', 'r_month': 'Month', 'min': 'min', 'a_offline': 'offline', 'a_stopped': 'stopped',
+  'bad_login': 'Wrong server or sign-in details', 'no_access': 'This account is not linked to a driver or a manager', 'signin': 'Sign in', 'signout': 'Sign out',
+  'waiting_sync': 'waiting to sync', 'synced': 'Synced', 'saved_offline': 'Saved on the phone. It will send when the signal is back', 'sync_now': 'Sync now',
+  'api_key': 'API key', 'api_secret': 'API secret',
   'app': 'Masar', 'tagline': 'Tracking and delivery, simplified',
   'server': 'Server address', 'user': 'Username', 'pass': 'Password',
   'signin_driver': 'Sign in as driver', 'signin_mgr': 'Manager view',
@@ -84,7 +96,77 @@ class AppState extends ChangeNotifier {
   double collected = 0;
 
   String t(String k) => (lang == 'ar' ? _ar : _en)[k] ?? k;
-  void toggleLang() { lang = lang == 'ar' ? 'en' : 'ar'; notifyListeners(); }
+  Future<void> loadLang() async {
+    final p = await SharedPreferences.getInstance();
+    lang = p.getString('lang') ?? 'ar';
+    queue = (jsonDecode(p.getString('queue') ?? '[]') as List<dynamic>).cast<Map<String, dynamic>>();
+  }
+
+  void toggleLang() {
+    lang = lang == 'ar' ? 'en' : 'ar';
+    SharedPreferences.getInstance().then((p) => p.setString('lang', lang));
+    notifyListeners();
+  }
+
+  // ---- who is signed in
+  String userName = '';
+  bool isDriver = false, isManager = false, canReports = false;
+
+  void applyWho(Map<String, dynamic> w) {
+    userName = '${w['full_name'] ?? w['user'] ?? ''}';
+    isDriver = w['is_driver'] == true;
+    isManager = w['is_manager'] == true;
+    canReports = w['can_see_reports'] == true;
+  }
+
+  Future<void> signOut() async {
+    _tick?.cancel();
+    _syncTimer?.cancel();
+    await tracker.stop();
+    await api.signOut();
+    queue = [];
+    shiftOn = false; stops = []; userName = ''; isDriver = isManager = canReports = false;
+    notifyListeners();
+  }
+
+  // ---- offline queue: reports that could not reach the server wait here and are sent again, once each
+  List<Map<String, dynamic>> queue = [];
+  bool _flushing = false;
+  Timer? _syncTimer;
+
+  Future<void> _saveQueue() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('queue', jsonEncode(queue));
+  }
+
+  void startSync() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) => flushQueue());
+    flushQueue();
+  }
+
+  Future<void> flushQueue() async {
+    if (_flushing || queue.isEmpty || kDemo) return;
+    _flushing = true;
+    try {
+      while (queue.isNotEmpty) {
+        final q = queue.first;
+        final proof = await api.reportStop(q['dn'], q['status'],
+            lat: (q['lat'] as num?)?.toDouble(), lng: (q['lng'] as num?)?.toDouble(),
+            reason: q['reason'], cash: (q['cash'] as num).toDouble(), clientRef: q['ref']);
+        if (proof != null) {
+          if (q['photo'] != null) await api.attachProof(proof, 'photo', 'photo.jpg', base64Decode(q['photo']));
+          if (q['signature'] != null) await api.attachProof(proof, 'signature', 'signature.png', base64Decode(q['signature']));
+        }
+        queue.removeAt(0);
+        await _saveQueue();
+        notifyListeners();
+      }
+    } catch (_) {
+      // still offline or the server is down: keep everything, try again later
+    }
+    _flushing = false;
+  }
 
   int get doneCount => stops.where((s) => s.status == 'delivered' || s.status == 'failed').length;
 
@@ -195,11 +277,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (!kDemo && s.dn.isNotEmpty) {
       final m = {'arrived': 'Arrived', 'delivered': 'Delivered', 'failed': 'Failed'}[st]!;
-      try {
-        final proof = await api.reportStop(s.dn, m, reason: reason, cash: cash, lat: lat, lng: lng);
-        if (proof != null && photo != null) await api.attachProof(proof, 'photo', 'photo.jpg', photo);
-        if (proof != null && signature != null) await api.attachProof(proof, 'signature', 'signature.png', signature);
-      } catch (_) {}
+      queue.add({
+        'ref': '${DateTime.now().microsecondsSinceEpoch}-${s.dn}-$m', 'dn': s.dn, 'status': m, 'reason': reason, 'cash': cash,
+        'lat': lat, 'lng': lng,
+        'photo': photo == null ? null : base64Encode(photo), 'signature': signature == null ? null : base64Encode(signature),
+      });
+      await _saveQueue(); // saved first: nothing is lost if the app closes or the signal drops
+      notifyListeners();
+      await flushQueue();
     }
   }
 }

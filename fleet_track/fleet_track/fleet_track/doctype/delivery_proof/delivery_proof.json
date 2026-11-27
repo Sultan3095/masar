@@ -77,6 +77,14 @@
    "label": "Shift",
    "options": "Driver Shift",
    "read_only": 1
+  },
+  {
+   "fieldname": "client_ref",
+   "fieldtype": "Data",
+   "label": "Client Ref",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Made by the app once per report so a retry never creates a second proof"
   }
  ],
  "permissions": [

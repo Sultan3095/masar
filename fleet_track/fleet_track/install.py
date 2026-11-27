@@ -1,7 +1,12 @@
 import frappe
 
 
+def ensure_roles():
+    for role, desk in (("Fleet Manager", 1), ("Fleet Driver", 0)):
+        if not frappe.db.exists("Role", role):
+            frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": desk}).insert(ignore_permissions=True)
+
+
 def after_install():
-    if not frappe.db.exists("Role", "Fleet Manager"):
-        frappe.get_doc({"doctype": "Role", "role_name": "Fleet Manager", "desk_access": 1}).insert(ignore_permissions=True)
+    ensure_roles()
     frappe.db.commit()

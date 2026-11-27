@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const bool kDemo = bool.fromEnvironment('DEMO');
 
+class AuthError implements Exception {}
+
 class Api {
   String server = '', key = '', secret = '';
   Future<void> load() async {
@@ -19,6 +21,12 @@ class Api {
     await p.setString('key', k);
     await p.setString('secret', sec);
     server = s; key = k; secret = sec;
+  }
+
+  Future<void> signOut() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove('key'); await p.remove('secret'); await p.remove('queue');
+    key = ''; secret = '';
   }
 
   bool get ready => kDemo || (server.isNotEmpty && key.isNotEmpty);
@@ -51,20 +59,31 @@ class Api {
     return r.statusCode == 200;
   }
 
-  /// Returns the Delivery Proof name, or null on failure.
+  /// Sends one stop report. clientRef makes a retry safe: the server returns the first result instead of a second proof.
+  /// Returns the Delivery Proof name. Throws on a network error or a server error (the caller then queues it).
+  /// Returns null when the server refused it for good (for example a Delivery Note that is not on this driver's trip).
   Future<String?> reportStop(String dn, String status,
-      {double? lat, double? lng, String? reason, double cash = 0}) async {
+      {double? lat, double? lng, String? reason, double cash = 0, String? clientRef}) async {
     if (kDemo) return 'DEMO';
     final r = await http
         .post(_u('report_stop'),
             headers: _h,
             body: jsonEncode({
               'delivery_note': dn, 'status': status, 'latitude': lat, 'longitude': lng,
-              'failure_reason': reason, 'cash_collected': cash,
+              'failure_reason': reason, 'cash_collected': cash, 'client_ref': clientRef,
             }))
         .timeout(const Duration(seconds: 20));
+    if (r.statusCode >= 500) throw Exception('HTTP ${r.statusCode}');
     if (r.statusCode != 200) return null;
     return (jsonDecode(r.body)['message']['proof'] as String?);
+  }
+
+  /// Who is signed in. Throws AuthError when the server or the key is wrong.
+  Future<Map<String, dynamic>> whoami() async {
+    final r = await http.get(_u('whoami'), headers: _h).timeout(const Duration(seconds: 20));
+    if (r.statusCode == 401 || r.statusCode == 403 || r.statusCode == 404) throw AuthError();
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
   }
 
   Future<bool> attachProof(String proof, String kind, String filename, List<int> bytes) async {

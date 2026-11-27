@@ -2,7 +2,7 @@ name: Reports screenshots (real APK on emulator, demo data)
 on:
   workflow_dispatch:
   push:
-    branches: [reports]
+    branches: [reports, masar-final]
     paths: ["driver_app/**", ".github/workflows/reports-shots.yml", "demo.sh"]
 jobs:
   video:

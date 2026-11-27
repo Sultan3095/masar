@@ -15,6 +15,30 @@ def _driver_for_user():
     return drv
 
 
+def _own_delivery_note(drv, delivery_note):
+    """A driver may only report on Delivery Notes that are stops on their own (not cancelled) Delivery Trips."""
+    ok = frappe.db.sql(
+        """SELECT 1 FROM `tabDelivery Stop` s JOIN `tabDelivery Trip` t ON t.name = s.parent
+           WHERE s.delivery_note = %s AND t.driver = %s AND t.docstatus < 2 LIMIT 1""", (delivery_note, drv))
+    if not ok:
+        frappe.throw(_("This Delivery Note is not on one of your trips"), frappe.PermissionError)
+
+
+@frappe.whitelist()
+def whoami():
+    """Who is logged in and what the app should show: driver screens, manager screens or both."""
+    user = frappe.session.user
+    roles = set(frappe.get_roles(user))
+    emp = frappe.db.get_value("Employee", {"user_id": user}, "name")
+    drv = frappe.db.get_value("Driver", {"employee": emp}, "name") if emp else None
+    mgr = bool(roles & {"Fleet Manager", "System Manager"})
+    acc = bool(roles & {"Accounts Manager", "Accounts User"})
+    return {"user": user, "full_name": frappe.db.get_value("User", user, "full_name"),
+            "driver": drv, "is_driver": bool(drv),
+            "is_manager": mgr, "is_accountant": acc,
+            "can_see_reports": mgr or acc}
+
+
 @frappe.whitelist()
 def my_trips():
     """Today's Delivery Trips with stops for the logged-in driver."""
@@ -62,19 +86,30 @@ def push_locations(points):
 
 @frappe.whitelist(methods=["POST"])
 def report_stop(delivery_note, status, latitude=None, longitude=None,
-                failure_reason=None, cash_collected=0, signature=None, photo=None):
-    """Driver reports Arrived / Delivered / Failed for a Delivery Note."""
+                failure_reason=None, cash_collected=0, signature=None, photo=None, client_ref=None):
+    """Driver reports Arrived / Delivered / Failed for a Delivery Note.
+    client_ref is an id the app makes once per report: sending the same one again (after a dropped
+    connection, or from the offline queue) returns the first result and creates nothing twice."""
     drv = _driver_for_user()
+    if client_ref:
+        old = frappe.db.get_value("Delivery Proof", {"client_ref": client_ref, "driver": drv}, ["name", "payment_entry"], as_dict=True)
+        if old:
+            out = {"proof": old.name, "duplicate": True}
+            if old.payment_entry:
+                out["payment_entry"] = old.payment_entry
+            return out
     if status not in ("Arrived", "Delivered", "Failed"):
         frappe.throw(_("Invalid status"))
     if status == "Failed" and not failure_reason:
         frappe.throw(_("Failure reason is required"))
+    _own_delivery_note(drv, delivery_note)
     proof = frappe.get_doc({
         "doctype": "Delivery Proof", "delivery_note": delivery_note, "driver": drv,
         "status": status, "failure_reason": failure_reason,
         "latitude": latitude, "longitude": longitude,
         "cash_collected": cash_collected, "signature": signature, "photo": photo,
         "shift": frappe.db.get_value("Driver Shift", {"driver": drv, "status": "Open"}, "name"),
+        "client_ref": client_ref,
     }).insert(ignore_permissions=True)
     out = {"proof": proof.name}
     if status == "Delivered" and (cash_collected or 0) > 0:

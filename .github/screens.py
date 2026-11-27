@@ -1,0 +1,40 @@
+import json, sys, urllib.parse
+from playwright.sync_api import sync_playwright
+
+seed = json.load(open("/tmp/seed.json"))
+co = urllib.parse.quote(seed["company"])
+base = "http://127.0.0.1:8000"
+shots = [
+    ("01_sales_vs_collected_by_customer", f"/app/query-report/Sales%20vs%20Collected?company={co}&from_date=2020-01-01&to_date=2030-12-31&group_by=Customer", ".report-summary"),
+    ("02_sales_vs_collected_by_invoice", f"/app/query-report/Sales%20vs%20Collected?company={co}&from_date=2020-01-01&to_date=2030-12-31&group_by=Invoice", ".report-summary"),
+    ("03_driver_shift_close_by_driver_customer", "/app/query-report/Driver%20Shift%20Close?from_date=2020-01-01&to_date=2030-12-31&group_by=Driver%20%26%20Customer", ".dt-scrollable"),
+    ("04_driver_shift_close_by_shift", "/app/query-report/Driver%20Shift%20Close?from_date=2020-01-01&to_date=2030-12-31&group_by=Shift", ".dt-scrollable"),
+    ("05_lease_liability_schedule", "/app/query-report/Lease%20Liability%20Schedule%20(IFRS%2016)?payment=1000&periods=36&annual_rate=12&payments_per_year=12&start_date=2026-01-01", ".dt-scrollable"),
+    ("06_driver_shift_list", "/app/driver-shift", ".list-row"),
+    ("07_delivery_proof_list", "/app/delivery-proof", ".list-row"),
+]
+if seed.get("draft_payment_entry"):
+    shots.append(("08_draft_payment_entry", "/app/payment-entry/" + urllib.parse.quote(seed["draft_payment_entry"]), ".form-layout"))
+if seed.get("invoice"):
+    shots.append(("09_invoice_with_masar_trace", "/app/sales-invoice/" + urllib.parse.quote(seed["invoice"]), "text=Masar trace"))
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 1440, "height": 950})
+    pg.goto(base + "/login")
+    pg.fill("#login_email", "Administrator")
+    pg.fill("#login_password", "admin")
+    pg.click(".btn-login")
+    pg.wait_for_url("**/app**", timeout=90000)
+    pg.wait_for_timeout(3000)
+    for name, url, wait in shots:
+        try:
+            pg.goto(base + url)
+            pg.wait_for_selector(wait, timeout=60000)
+            pg.wait_for_timeout(4000)
+            pg.screenshot(path=f"shots/{name}.png")
+            print("OK", name)
+        except Exception as e:
+            print("FAILED", name, str(e)[:200])
+            pg.screenshot(path=f"shots/{name}_FAILED.png")
+    b.close()

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'api.dart';
 import 'charts.dart';
+import 'driver_screens.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -29,7 +30,7 @@ class _ManagerHomeState extends State<ManagerHome> {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [Text(S.t('app'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10), if (kDemo) Chip2(S.t('sample'), C.amber)]),
-        actions: [TextButton(onPressed: S.toggleLang, child: Text(S.t('lang'), style: const TextStyle(color: C.teal, fontWeight: FontWeight.w700)))],
+        actions: [if (!kDemo) IconButton(tooltip: S.t('signout'), icon: const Icon(Icons.logout_rounded, color: C.sub), onPressed: () async { await S.signOut(); if (context.mounted) Navigator.of(context).pushReplacement(softRoute(const Login())); }), TextButton(onPressed: S.toggleLang, child: Text(S.t('lang'), style: const TextStyle(color: C.teal, fontWeight: FontWeight.w700)))],
       ),
       body: AnimatedSwitcher(duration: const Duration(milliseconds: 350), child: KeyedSubtree(key: ValueKey(tab), child: pages[tab])),
       bottomNavigationBar: NavigationBar(
@@ -87,7 +88,7 @@ class _Overview extends StatelessWidget {
       if (!kDemo) for (final a in S.alertList)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Panel(child: Row(children: [Icon(a['type'] == 'offline' ? Icons.signal_wifi_off_rounded : Icons.pause_circle_rounded, color: C.red), const SizedBox(width: 12), Expanded(child: Text('${a['driver']}: ${a['type']} ${a['minutes']} min'))])),
+          child: Panel(child: Row(children: [Icon(a['type'] == 'offline' ? Icons.signal_wifi_off_rounded : Icons.pause_circle_rounded, color: C.red), const SizedBox(width: 12), Expanded(child: Text('${a['driver']}: ${S.t('a_${a['type']}')} ${a['minutes']} ${S.t('min')}'))])),
         ),
       if (kDemo) for (final a in [['a1', C.amber, Icons.pause_circle_rounded], ['a2', C.red, Icons.alt_route_rounded], ['a3', C.red, Icons.signal_wifi_off_rounded]])
         Padding(
@@ -243,12 +244,12 @@ class _ReportsState extends State<_Reports> {
         if (!shift) _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
         if (!shift) _toggle('this_month', 'rep_today', monthOnly, (v) => monthOnly = v),
         if (shift) Wrap(spacing: 8, children: [
-          for (final g in const ['Shift & Customer', 'Shift', 'Day', 'Driver', 'Customer'])
-            ChoiceChip(label: Text(g), selected: shiftGroup == g, onSelected: (_) { shiftGroup = g; load(); }),
+          for (final g in const [['Shift & Customer', 'g_sc'], ['Shift', 'g_s'], ['Day', 'g_d'], ['Driver', 'g_dr'], ['Customer', 'g_c'], ['Driver & Customer', 'g_drc']])
+            ChoiceChip(label: Text(S.t(g[1])), selected: shiftGroup == g[0], onSelected: (_) { shiftGroup = g[0]; load(); }),
         ]),
         if (shift) Wrap(spacing: 8, children: [
-          for (final r in const [[1, 'Today'], [7, '7 days'], [0, 'Month']])
-            ChoiceChip(label: Text('${r[1]}'), selected: rangeDays == r[0], onSelected: (_) { rangeDays = r[0] as int; load(); }),
+          for (final r in const [[1, 'r_today'], [7, 'r_7'], [0, 'r_month']])
+            ChoiceChip(label: Text(S.t('${r[1]}')), selected: rangeDays == r[0], onSelected: (_) { rangeDays = r[0] as int; load(); }),
         ]),
       ]),
       const SizedBox(height: 14),
@@ -446,8 +447,8 @@ class _DashViewState extends State<_DashView> {
     final ag = d!['aging'] as Map<String, dynamic>;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 8, children: [
-        for (final r in const [[0, 'Month'], [7, '7 days'], [1, 'Today']])
-          ChoiceChip(label: Text('${r[1]}'), selected: range == r[0], onSelected: (_) { range = r[0] as int; load(); }),
+        for (final r in const [[0, 'r_month'], [7, 'r_7'], [1, 'r_today']])
+          ChoiceChip(label: Text(S.t('${r[1]}')), selected: range == r[0], onSelected: (_) { range = r[0] as int; load(); }),
       ]),
       const SizedBox(height: 12),
       GridView.count(

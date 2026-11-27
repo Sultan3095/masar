@@ -1,0 +1,68 @@
+name: ERPNext desk screenshots (real ERPNext, test data)
+on:
+  workflow_dispatch:
+  push:
+    branches: [masar-final]
+    paths: ["fleet_track/**", ".github/screens.py", ".github/workflows/desk-shots.yml"]
+jobs:
+  shots:
+    name: Desk screenshots on ERPNext ${{ matrix.branch }}
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { branch: version-15, python: "3.11", node: "18" }
+          - { branch: version-16, python: "3.14", node: "24" }
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env: { MYSQL_ROOT_PASSWORD: root }
+        ports: ["3306:3306"]
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node }}" }
+      - name: Setup bench and install the app
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmariadb-dev mariadb-client
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --frappe-branch ${{ matrix.branch }} ~/fb
+          cd ~/fb
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+          bench get-app --branch ${{ matrix.branch }} https://github.com/frappe/erpnext
+          cp -r $GITHUB_WORKSPACE/fleet_track apps/fleet_track
+          ./env/bin/pip install -q -e apps/fleet_track
+          printf '\nfleet_track\n' >> sites/apps.txt
+          bench new-site t.local --db-root-password root --admin-password admin --install-app erpnext
+          bench --site t.local install-app fleet_track
+          bench --site t.local execute fleet_track.fleet_track.tests.seed_screens.run
+          cat /tmp/seed.json
+      - name: Start the site
+        run: |
+          cd ~/fb
+          bench use t.local
+          nohup bench serve --port 8000 > ~/serve.log 2>&1 &
+          for i in $(seq 1 40); do curl -s http://127.0.0.1:8000/api/method/ping && break; sleep 3; done
+      - name: Take screenshots
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          mkdir -p shots
+          python .github/screens.py | tee shots/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: masar-desk-shots-${{ matrix.branch }}
+          path: |
+            shots
+            ~/serve.log

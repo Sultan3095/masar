@@ -37,11 +37,42 @@ class _LoginState extends State<Login> {
   @override
   void dispose() { S.removeListener(_r); S.cmd.removeListener(_cmd); super.dispose(); }
 
+  String err = '';
+  bool busy = false;
+
   Future<void> go() async {
-    if (!kDemo) await S.api.save(s.text.trim().replaceAll(RegExp(r'/+$'), ''), u.text.trim(), p.text.trim());
-    S.role = 'driver';
-    if (kDemo) { S.loadSample(); } else { await S.loadReal(); }
-    if (mounted) Navigator.of(context).pushReplacement(softRoute(const DriverHome()));
+    if (kDemo) {
+      S.role = 'driver';
+      S.loadSample();
+      if (mounted) Navigator.of(context).pushReplacement(softRoute(const DriverHome()));
+      return;
+    }
+    setState(() { busy = true; err = ''; });
+    await S.api.save(s.text.trim().replaceAll(RegExp(r'/+$'), ''), u.text.trim(), p.text.trim());
+    try {
+      S.applyWho(await S.api.whoami());
+    } on AuthError {
+      if (mounted) setState(() { busy = false; err = S.t('bad_login'); });
+      return;
+    } catch (e) {
+      if (mounted) setState(() { busy = false; err = '${S.t('load_err')}: $e'; });
+      return;
+    }
+    if (!S.isDriver && !S.isManager && !S.canReports) {
+      if (mounted) setState(() { busy = false; err = S.t('no_access'); });
+      return;
+    }
+    if (S.isDriver) {
+      S.role = 'driver';
+      await S.loadReal();
+      S.startSync();
+      if (mounted) Navigator.of(context).pushReplacement(softRoute(const DriverHome()));
+    } else {
+      S.role = 'manager';
+      S.mgrTab.value = S.isManager ? 0 : 3; // an accountant lands on Reports
+      if (S.isManager) S.loadManagerReal();
+      if (mounted) Navigator.of(context).pushReplacement(softRoute(const ManagerHome()));
+    }
   }
 
   @override
@@ -73,13 +104,14 @@ class _LoginState extends State<Login> {
               const Spacer(),
               _field(s, S.t('server'), Icons.dns_rounded, false),
               const SizedBox(height: 12),
-              _field(u, S.t('user'), Icons.person_rounded, false),
+              _field(u, kDemo ? S.t('user') : S.t('api_key'), Icons.person_rounded, false),
               const SizedBox(height: 12),
-              _field(p, S.t('pass'), Icons.lock_rounded, true),
-              const SizedBox(height: 22),
-              BigButton(S.t('signin_driver'), Icons.local_shipping_rounded, C.teal, onTap: go),
+              _field(p, kDemo ? S.t('pass') : S.t('api_secret'), Icons.lock_rounded, true),
               const SizedBox(height: 12),
-              BigButton(S.t('signin_mgr'), Icons.dashboard_rounded, C.teal, outlined: true, onTap: () {
+              if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(err, style: const TextStyle(color: C.red))),
+              BigButton(kDemo ? S.t('signin_driver') : S.t('signin'), Icons.local_shipping_rounded, C.teal, onTap: busy ? null : go),
+              if (kDemo) const SizedBox(height: 12),
+              if (kDemo) BigButton(S.t('signin_mgr'), Icons.dashboard_rounded, C.teal, outlined: true, onTap: () {
                 S.role = 'manager';
                 if (kDemo) { S.loadDrivers(); } else { S.loadManagerReal(); }
                 Navigator.of(context).pushReplacement(softRoute(const ManagerHome()));
@@ -137,10 +169,23 @@ class _DriverHomeState extends State<DriverHome> {
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(S.t('hello'), style: const TextStyle(color: C.sub, fontSize: 14)),
-              Text(kDemo ? (S.lang == 'ar' ? 'أحمد' : 'Ahmed') : '', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+              Text(kDemo ? (S.lang == 'ar' ? 'أحمد' : 'Ahmed') : S.userName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
             ])),
             TextButton(onPressed: S.toggleLang, child: Text(S.t('lang'), style: const TextStyle(color: C.teal, fontWeight: FontWeight.w700))),
+            if (!kDemo) IconButton(tooltip: S.t('signout'), icon: const Icon(Icons.logout_rounded, color: C.sub), onPressed: () async {
+              await S.signOut();
+              if (context.mounted) Navigator.of(context).pushReplacement(softRoute(const Login()));
+            }),
           ]),
+          if (S.queue.isNotEmpty) Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Panel(child: Row(children: [
+              const Icon(Icons.cloud_off_rounded, color: C.amber),
+              const SizedBox(width: 10),
+              Expanded(child: Text('${S.queue.length} ${S.t('waiting_sync')}', style: const TextStyle(fontWeight: FontWeight.w700))),
+              TextButton(onPressed: S.flushQueue, child: Text(S.t('sync_now'))),
+            ])),
+          ),
           const SizedBox(height: 14),
           Panel(
             child: Row(children: [

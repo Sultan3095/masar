@@ -9,6 +9,7 @@ import 'theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await S.api.load();
+  await S.loadLang();
   runApp(const App());
   if (kDemo) { if (kScene == 'reports') { runReportsScene(); } else { runDemo(); } }
 }

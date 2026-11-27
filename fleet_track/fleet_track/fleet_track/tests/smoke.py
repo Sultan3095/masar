@@ -14,11 +14,34 @@ def _ok(cond, msg):
     print("OK:", msg)
 
 
+def _make_user(email, role, first):
+    if not frappe.db.exists("User", email):
+        frappe.get_doc({"doctype": "User", "email": email, "first_name": first, "send_welcome_email": 0,
+                        "roles": [{"role": role}]}).insert(ignore_permissions=True)
+    return email
+
+
+def _make_trip(drv, dn):
+    """A Delivery Trip with one stop. Inserted without ERPNext's vehicle/address checks: only the link matters here."""
+    company = frappe.db.get_value("Company", {}, "name")
+    cust = frappe.db.get_value("Delivery Note", dn, "customer")
+    t = frappe.get_doc({"doctype": "Delivery Trip", "company": company, "driver": drv,
+                        "departure_time": now_datetime(),
+                        "delivery_stops": [{"customer": cust, "delivery_note": dn}]})
+    t.flags.ignore_validate = True
+    t.flags.ignore_mandatory = True
+    t.flags.ignore_links = True
+    t.insert(ignore_permissions=True)
+    return t.name
+
+
 def _make_driver():
+    from fleet_track.install import ensure_roles
+    ensure_roles()
     email = "driver.test@example.com"
     if not frappe.db.exists("User", email):
         frappe.get_doc({"doctype": "User", "email": email, "first_name": "Driver", "send_welcome_email": 0,
-                        "roles": [{"role": "System Manager"}]}).insert(ignore_permissions=True)
+                        "roles": [{"role": "Fleet Driver"}]}).insert(ignore_permissions=True)
     emp = frappe.db.get_value("Employee", {"user_id": email})
     if not emp:
         company = frappe.db.get_value("Company", {}, "name")
@@ -195,7 +218,14 @@ def run():
 
     frappe.set_user("Administrator")
     dn = _make_delivery_note()
+    trip = _make_trip(drv, dn)
+    other_dn = _make_delivery_note()
     frappe.set_user(email)
+    try:
+        api.report_stop(other_dn, "Arrived")
+        _ok(False, "driver cannot report a Delivery Note that is not on their trip")
+    except frappe.PermissionError:
+        _ok(True, "driver cannot report a Delivery Note that is not on their trip")
     r = api.report_stop(dn, "Arrived", latitude=30.05, longitude=31.25)
     _ok(bool(r.get("proof")), "report_stop Arrived creates a proof")
     frappe.set_user("Administrator")
@@ -320,4 +350,51 @@ def run():
     _ok(len(summ) == 4 and round(summ[0]["value"]) == 17000 and round(summ[1]["value"]) == 4500, "report summary cards show sold 17,000 and collected 4,500")
     _ok(chart and chart["data"]["labels"], "report has a chart")
     _multi_currency_test(company, email, drv)
+        # ---- retry safety: the same client_ref never makes a second proof (offline queue, dropped connection)
+    frappe.set_user(email)
+    a1 = api.report_stop(dn, "Arrived", client_ref="ref-retry-1")
+    a2 = api.report_stop(dn, "Arrived", client_ref="ref-retry-1")
+    _ok(a1["proof"] == a2["proof"] and a2.get("duplicate")
+        and frappe.db.count("Delivery Proof", {"client_ref": "ref-retry-1"}) == 1, "report_stop retry with the same client_ref creates one proof")
+    # ---- roles: a real driver has only the Fleet Driver role
+    frappe.set_user("Administrator")
+    mgr = _make_user("manager.test@example.com", "Fleet Manager", "Manager")
+    acc = _make_user("accountant.test@example.com", "Accounts User", "Accountant")
+    frappe.set_user(email)
+    me = api.whoami()
+    _ok(me["is_driver"] and not me["is_manager"] and not me["can_see_reports"], "whoami: driver sees driver screens only")
+    for fn, args in (("live_positions", ()), ("kpis", ()), ("alerts", ()), ("sales_vs_collected", ("2020-01-01", "2030-12-31")),
+                     ("shift_close", ("2020-01-01", "2030-12-31")), ("dashboard", ())):
+        try:
+            getattr(api, fn)(*args)
+            _ok(False, "driver is refused " + fn)
+        except frappe.PermissionError:
+            _ok(True, "driver is refused " + fn)
+    try:
+        api.attach_proof(frappe.db.get_value("Delivery Proof", {"driver": drv}, "name"), "photo", "x.png", "AAAA")
+        _ok(True, "driver may attach to their own proof")
+    except frappe.PermissionError:
+        _ok(False, "driver may attach to their own proof")
+    frappe.set_user(mgr)
+    me = api.whoami()
+    _ok(me["is_manager"] and me["can_see_reports"] and not me["is_driver"], "whoami: manager sees manager screens")
+    api.live_positions(); api.kpis(); api.alerts()
+    _ok(True, "manager can use live map, KPIs and alerts")
+    try:
+        api.my_trips()
+        _ok(False, "manager without a Driver record gets no driver trips")
+    except frappe.PermissionError:
+        _ok(True, "manager without a Driver record gets no driver trips")
+    frappe.set_user(acc)
+    me = api.whoami()
+    _ok(me["is_accountant"] and me["can_see_reports"] and not me["is_manager"], "whoami: accountant sees reports")
+    api.sales_vs_collected("2020-01-01", "2030-12-31"); api.shift_close("2020-01-01", "2030-12-31")
+    _ok(True, "accountant can open Sales vs Collected and Shift Close")
+    for fn in ("live_positions", "kpis"):
+        try:
+            getattr(api, fn)()
+            _ok(False, "accountant is refused " + fn)
+        except frappe.PermissionError:
+            _ok(True, "accountant is refused " + fn)
+    frappe.set_user("Administrator")
     print("ALL API CHECKS PASSED")

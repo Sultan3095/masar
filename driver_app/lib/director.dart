@@ -78,32 +78,37 @@ Future<void> runDemo() async {
   S.caption.value = '';
 }
 
-/// Demo scene that only shows the manager Reports tab (dashboard, sales vs collected, shift close).
+/// Demo scene that only shows the manager Reports tab (dashboard, sales vs collected, shift close), in Arabic and English.
+/// Each screen stays still long enough that the screenshots taken every few seconds catch it cleanly.
 Future<void> runReportsScene() async {
-  await _w(3);
+  await _w(8); // login screen
   S.role = 'manager';
   S.loadDrivers();
   S.mgrTab.value = 3;
+  S.repMode.value = 0;
+  S.repScroll.value = 0;
   navKey.currentState!.pushAndRemoveUntil(softRoute(const ManagerHome()), (_) => false);
   _cap('لوحة المؤشرات: مبيعات، تحصيل، متبقي', 'Dashboard: sold, collected, outstanding');
-  await _w(7);
+  await _w(14);
   S.repScroll.value = 520;
-  await _w(5);
+  await _w(6);
   S.repScroll.value = 1100;
-  await _w(5);
+  await _w(6);
   S.repScroll.value = 0;
   await _w(2);
   _cap('المبيعات مقابل التحصيل لكل عميل', 'Sales vs collected per customer');
   S.repMode.value = 1;
-  await _w(5);
+  await _w(8);
   _cap('إقفال الوردية لكل سائق وعميل', 'Shift close per driver and customer');
   S.repMode.value = 2;
-  await _w(5);
+  await _w(8);
   S.repMode.value = 0;
   S.toggleLang();
   _cap('نفس الشاشة بالإنجليزي', 'Same screen in English');
-  await _w(6);
-  S.repScroll.value = 520;
-  await _w(5);
+  await _w(14);
+  S.repMode.value = 1;
+  await _w(8);
+  S.repMode.value = 2;
+  await _w(8);
   S.caption.value = '';
 }
