@@ -120,6 +120,10 @@ class _DriverHomeState extends State<DriverHome> {
   Future<void> endShift() async {
     await S.toggleShift();
     if (!mounted) return;
+    if (S.shiftError.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${S.t('load_err')}: ${S.shiftError}')));
+      return;
+    }
     await showModalBottomSheet(context: context, backgroundColor: C.surface, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))), builder: (_) => const ShiftSummary());
   }
 
@@ -475,11 +479,11 @@ class ShiftSummary extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(S.t('summary'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
-        row(Icons.check_circle_rounded, S.t('delivered'), '${S.stops.where((x) => x.status == 'delivered').length}'),
-        row(Icons.cancel_rounded, S.t('failed'), '${S.stops.where((x) => x.status == 'failed').length}'),
+        row(Icons.check_circle_rounded, S.t('delivered'), '${!kDemo && S.lastShift != null ? S.lastShift!['delivered'] : S.stops.where((x) => x.status == 'delivered').length}'),
+        row(Icons.cancel_rounded, S.t('failed'), '${!kDemo && S.lastShift != null ? S.lastShift!['failed'] : S.stops.where((x) => x.status == 'failed').length}'),
         row(Icons.route_rounded, S.t('distance'), kDemo ? '68 ${S.t('km')}' : '-'),
         row(Icons.timer_rounded, S.t('duration'), kDemo ? '5:10' : '-'),
-        row(Icons.payments_rounded, S.t('collected'), '${S.collected.round()} ${S.t('egp')}'),
+        row(Icons.payments_rounded, S.t('collected'), '${!kDemo && S.lastShift != null ? ((S.lastShift!['cash_total'] ?? 0) as num).round() : S.collected.round()} ${S.t('egp')}'),
       ]),
     );
   }

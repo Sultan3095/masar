@@ -159,11 +159,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Map<String, dynamic>? lastShift;
+  String shiftError = '';
+
+  /// Opens or closes the shift on the server (a Driver Shift record) and starts or stops tracking.
+  /// If the server call fails the shift is NOT changed, so the app never shows a shift the server doesn't have.
   Future<void> toggleShift() async {
-    shiftOn = !shiftOn;
+    shiftError = '';
+    final opening = !shiftOn;
     if (!kDemo) {
-      if (shiftOn) { await tracker.start(null); } else { await tracker.stop(); }
+      try {
+        if (opening) {
+          await api.shiftOpen();
+          await tracker.start(null);
+        } else {
+          await tracker.stop();
+          lastShift = await api.shiftEnd();
+        }
+      } catch (e) {
+        shiftError = '$e';
+        notifyListeners();
+        return;
+      }
     }
+    shiftOn = opening;
     notifyListeners();
   }
 

@@ -152,6 +152,8 @@ def run():
     if frappe.db.exists("Mode of Payment", "Cash"):
         frappe.delete_doc("Mode of Payment", "Cash", force=1)
     frappe.set_user(email)
+    sh = api.shift_open()
+    _ok(bool(sh["shift"]) and api.shift_open()["already_open"], "shift_open creates a shift and is not duplicated")
     r0 = api.report_stop(dn, "Delivered", cash_collected=50)
     _ok(bool(r0.get("proof")) and not r0.get("payment_entry") and r0.get("payment_warning"),
         "missing Cash mode of payment: proof saved, no Payment Entry, warning returned")
@@ -166,6 +168,14 @@ def run():
     pe = r.get("payment_entry")
     _ok(bool(pe) and frappe.db.get_value("Payment Entry", pe, "docstatus") == 0, "cash creates a DRAFT Payment Entry (not submitted)")
     _ok(frappe.db.get_value("Delivery Proof", proof, "payment_entry") == pe, "proof links the Payment Entry")
+    _ok(frappe.db.get_value("Delivery Proof", proof, "shift") == sh["shift"], "proof is linked to the open shift")
+    ms = api.my_shift()
+    _ok(ms["open"] and round(ms["cash_total"]) == 150, "my_shift reports the running cash total")
+    closed = api.shift_end()
+    _ok(round(closed["cash_total"]) == 150 and closed["delivered"] == 2, "shift_end stores totals on the shift")
+    _ok(not api.my_shift()["open"], "no open shift after closing")
+    r_ns = api.report_stop(dn, "Delivered", cash_collected=25)
+    _ok(frappe.db.get_value("Delivery Proof", r_ns["proof"], "shift") in (None, ""), "proof after closing has no shift")
     rem = frappe.db.get_value("Payment Entry", pe, "remarks") or ""
     _ok(dn in rem and proof in rem and frappe.db.get_value("Payment Entry", pe, "paid_amount") == 100,
         "draft Payment Entry carries delivery note, proof and amount")
@@ -185,13 +195,22 @@ def run():
     _ok(frappe.db.get_value("Delivery Proof", r["proof"], "failure_reason") == "Customer absent", "report_stop Failed saved reason")
 
     frappe.set_user("Administrator")
-    sc = api.shift_close(frappe.utils.today(), frappe.utils.today())
-    _ok(round(sc["grand_total"]) == 100 + 50, "shift_close totals the delivered cash (100 + 50)")
-    d0 = sc["drivers"][0]
-    _ok(d0["customers"][0]["customer"] == "Masar Test Customer" and pe in d0["customers"][0]["payment_entries"],
-        "shift_close breaks down by customer and lists the draft Payment Entry")
-    _ok("Draft" in d0["customers"][0]["entry_status"] and "without Payment Entry" in d0["customers"][0]["entry_status"],
-        "shift_close shows draft status and the proof that has no Payment Entry")
+    t = frappe.utils.today()
+    sc = api.shift_close(t, t)
+    _ok(round(sc["grand_total"]) == 175, "shift_close totals the delivered cash (150 in shift + 25 without shift)")
+    by = {x["shift"]: x for x in sc["rows"]}
+    _ok(sh["shift"] in by and round(by[sh["shift"]]["cash"]) == 150 and by[sh["shift"]]["shift_status"] == "Closed",
+        "default view lists the closed shift with its 150 total")
+    c0 = by[sh["shift"]]
+    _ok(c0["customer"] == "Masar Test Customer" and pe in c0["payment_entries"], "per-customer breakdown lists the draft Payment Entry")
+    _ok("Draft" in c0["entry_status"] and "without Payment Entry" in c0["entry_status"], "draft status and missing-entry flag shown")
+    _ok("No shift" in by and round(by["No shift"]["cash"]) == 25, "cash outside a shift goes to the No shift bucket")
+    for gb, expect_rows in (("Shift", 2), ("Day", 1), ("Driver", 1), ("Customer", 1), ("Driver & Customer", 1)):
+        x = api.shift_close(t, t, group_by=gb)
+        _ok(len(x["rows"]) == expect_rows and round(x["grand_total"]) == 175, "group by " + gb + " gives " + str(expect_rows) + " row(s), total 175")
+    _ok(round(api.shift_close(t, t, shift=sh["shift"])["grand_total"]) == 150, "shift filter narrows to that shift")
+    _ok(api.shift_close("2000-01-01", "2000-01-02")["rows"] == [], "date filter excludes other days")
+    _ok(round(api.shift_close(t, t, customer="Masar Test Customer", driver=drv)["grand_total"]) == 175, "customer and driver filters work")
     live = api.live_positions()
     _ok(any(x["driver"] == drv for x in live), "live_positions includes the driver")
     _ok(all("state" in x for x in live), "live_positions computes a state")

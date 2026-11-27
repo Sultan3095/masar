@@ -101,10 +101,20 @@ class Api {
     return jsonDecode(r.body)['message'] as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> shiftClose(String from, String to) async {
-    final u = _u('shift_close').replace(queryParameters: {'from_date': from, 'to_date': to});
+  Future<Map<String, dynamic>> shiftClose(String from, String to, String groupBy) async {
+    final u = _u('shift_close').replace(queryParameters: {'from_date': from, 'to_date': to, 'group_by': groupBy});
     final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 30));
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     return jsonDecode(r.body)['message'] as Map<String, dynamic>;
   }
+
+  Future<Map<String, dynamic>> _post(String m) async {
+    final r = await http.post(_u(m), headers: _h, body: '{}').timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> shiftOpen() => _post('shift_open');
+  Future<Map<String, dynamic>> shiftEnd() => _post('shift_end');
+  Future<Map<String, dynamic>> myShift() async => (await _get('my_shift')) as Map<String, dynamic>;
 }

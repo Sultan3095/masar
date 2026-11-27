@@ -74,6 +74,7 @@ def report_stop(delivery_note, status, latitude=None, longitude=None,
         "status": status, "failure_reason": failure_reason,
         "latitude": latitude, "longitude": longitude,
         "cash_collected": cash_collected, "signature": signature, "photo": photo,
+        "shift": frappe.db.get_value("Driver Shift", {"driver": drv, "status": "Open"}, "name"),
     }).insert(ignore_permissions=True)
     out = {"proof": proof.name}
     if status == "Delivered" and (cash_collected or 0) > 0:
@@ -108,26 +109,46 @@ def _cash_payment_draft(proof):
            ORDER BY si.posting_date DESC LIMIT 1""", (dn.customer, proof.delivery_note), as_dict=True)
     inv = inv[0] if inv else None
     company_cur = frappe.db.get_value("Company", company, "default_currency")
-    if inv and inv.currency != company_cur:
-        return None, "Invoice currency differs from company currency: no Payment Entry created"
-    amount = proof.cash_collected
+    amount = proof.cash_collected  # in the invoice's currency when an invoice exists, else the customer account's currency
     drv = frappe.db.get_value("Driver", proof.driver, "full_name") or proof.driver
     remarks = (f"Masar cash collection. Driver: {drv} ({proof.driver}). Delivery Note: {proof.delivery_note}. "
                f"Delivery Proof: {proof.name}. Collected at: {proof.creation}.")
-    pe = frappe.get_doc({
-        "doctype": "Payment Entry", "payment_type": "Receive", "party_type": "Customer", "party": dn.customer,
-        "company": company, "mode_of_payment": "Cash", "posting_date": frappe.utils.today(),
-        "paid_from": get_party_account("Customer", dn.customer, company), "paid_to": cash_account,
-        "paid_amount": amount, "received_amount": amount,
-        "reference_no": proof.name, "reference_date": frappe.utils.today(), "remarks": remarks,
-    })
-    if inv:
-        alloc = min(amount, inv.outstanding_amount or 0)
-        if alloc > 0:
-            pe.append("references", {"reference_doctype": "Sales Invoice", "reference_name": inv.name,
-                                     "allocated_amount": alloc})
+    warning = None
+    if inv and (inv.outstanding_amount or 0) > 0:
+        # ERPNext builds the entry itself, so exchange rates and both currencies are handled by its own logic.
+        from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+        alloc = min(amount, inv.outstanding_amount)
+        pe = get_payment_entry("Sales Invoice", inv.name, party_amount=alloc, bank_account=cash_account)
+        pe.mode_of_payment = "Cash"
+        if amount > alloc:
+            warning = f"Cash {amount} is more than the invoice outstanding {alloc}: draft covers {alloc} only"
+    else:
+        from erpnext.setup.utils import get_exchange_rate
+
+        paid_from = get_party_account("Customer", dn.customer, company)
+        pc = frappe.db.get_value("Account", paid_from, "account_currency") or company_cur
+        tc = frappe.db.get_value("Account", cash_account, "account_currency") or company_cur
+        try:
+            src = 1 if pc == company_cur else get_exchange_rate(pc, company_cur, frappe.utils.today())
+            tgt = 1 if tc == company_cur else get_exchange_rate(tc, company_cur, frappe.utils.today())
+        except Exception:
+            src = tgt = 0
+        if not src or not tgt:
+            return None, f"No exchange rate for {pc}/{tc} to {company_cur}: no Payment Entry created"
+        pe = frappe.get_doc({
+            "doctype": "Payment Entry", "payment_type": "Receive", "party_type": "Customer", "party": dn.customer,
+            "company": company, "mode_of_payment": "Cash", "posting_date": frappe.utils.today(),
+            "paid_from": paid_from, "paid_to": cash_account, "paid_from_account_currency": pc,
+            "paid_to_account_currency": tc, "source_exchange_rate": src, "target_exchange_rate": tgt,
+            "paid_amount": amount, "received_amount": round(amount * src / tgt, 2),
+        })
+        warning = "No open invoice for this delivery: draft is an unallocated advance"
+    pe.reference_no = proof.name
+    pe.reference_date = frappe.utils.today()
+    pe.remarks = remarks
     pe.insert(ignore_permissions=True)  # draft; the accountant reviews and submits
-    return pe.name, (None if inv else "No submitted invoice for this delivery yet: draft is an unallocated advance")
+    return pe.name, warning
 
 
 @frappe.whitelist()
@@ -286,15 +307,11 @@ def sales_vs_collected(from_date, to_date, group_by="Customer", customer=None, d
 
 
 @frappe.whitelist()
-def shift_close(from_date, to_date, driver=None):
+def shift_close(from_date, to_date, driver=None, customer=None, shift=None, group_by="Shift & Customer"):
     """Per driver, per customer cash for the manager app (same data as the Driver Shift Close report)."""
     frappe.only_for(("Fleet Manager", "Accounts Manager", "Accounts User", "System Manager"))
     from fleet_track.fleet_track.report.driver_shift_close.driver_shift_close import get_data
 
-    rows = get_data(from_date, to_date, driver or None)
-    drivers = {}
-    for r in rows:
-        d = drivers.setdefault(r["driver"], {"driver": r["driver"], "driver_name": r["driver_name"], "total": 0, "customers": []})
-        d["total"] += r["cash"]
-        d["customers"].append(r)
-    return {"drivers": list(drivers.values()), "grand_total": sum(r["cash"] for r in rows)}
+    rows = get_data(from_date, to_date, driver or None, customer or None, shift or None, group_by)
+    return {"group_by": group_by, "rows": [{k: (str(v) if k in ("start_time", "end_time") and v else v) for k, v in r.items()} for r in rows],
+            "grand_total": sum(r["cash"] for r in rows)}

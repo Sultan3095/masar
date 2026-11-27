@@ -173,6 +173,8 @@ class _Reports extends StatefulWidget {
 class _ReportsState extends State<_Reports> {
   bool byInvoice = false;
   bool shift = false;
+  String shiftGroup = 'Shift & Customer';
+  int rangeDays = 1; // 1 = today, 7 = last 7 days, 0 = this month
   bool monthOnly = true;
   bool loading = true;
   String? error;
@@ -188,8 +190,10 @@ class _ReportsState extends State<_Reports> {
         data = shift ? _demoShift() : _demoReport(byInvoice);
       } else {
         final now = DateTime.now();
-        final from = monthOnly ? DateTime(now.year, now.month, 1) : DateTime(now.year, now.month, now.day);
-        data = shift ? await S.api.shiftClose(_iso(from), _iso(now)) : await S.api.salesVsCollected(_iso(from), _iso(now), byInvoice ? 'Invoice' : 'Customer');
+        final from = shift
+            ? (rangeDays == 0 ? DateTime(now.year, now.month, 1) : DateTime(now.year, now.month, now.day).subtract(Duration(days: rangeDays - 1)))
+            : (monthOnly ? DateTime(now.year, now.month, 1) : DateTime(now.year, now.month, now.day));
+        data = shift ? await S.api.shiftClose(_iso(from), _iso(now), shiftGroup) : await S.api.salesVsCollected(_iso(from), _iso(now), byInvoice ? 'Invoice' : 'Customer');
       }
     } catch (e) {
       error = '$e';
@@ -218,7 +222,15 @@ class _ReportsState extends State<_Reports> {
       Wrap(spacing: 14, runSpacing: 6, children: [
         _toggle('rep_sales', 'rep_shift', !shift, (v) => shift = !v),
         if (!shift) _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
-        _toggle('this_month', 'today', monthOnly, (v) => monthOnly = v),
+        if (!shift) _toggle('this_month', 'today', monthOnly, (v) => monthOnly = v),
+        if (shift) Wrap(spacing: 8, children: [
+          for (final g in const ['Shift & Customer', 'Shift', 'Day', 'Driver', 'Customer'])
+            ChoiceChip(label: Text(g), selected: shiftGroup == g, onSelected: (_) { shiftGroup = g; load(); }),
+        ]),
+        if (shift) Wrap(spacing: 8, children: [
+          for (final r in const [[1, 'Today'], [7, '7 days'], [0, 'Month']])
+            ChoiceChip(label: Text('${r[1]}'), selected: rangeDays == r[0], onSelected: (_) { rangeDays = r[0] as int; load(); }),
+        ]),
       ]),
       const SizedBox(height: 14),
       if (loading) const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator())),
@@ -261,25 +273,30 @@ class _ReportsState extends State<_Reports> {
   }
 
   List<Widget> _shiftView() {
-    final ds = (data!['drivers'] as List<dynamic>);
+    final rows = (data!['rows'] as List<dynamic>);
+    String title(Map r) {
+      final p = <String>[];
+      if ('${r['shift'] ?? ''}'.isNotEmpty) p.add('${r['shift']}${'${r['shift_status'] ?? ''}'.isNotEmpty ? ' (${r['shift_status']})' : ''}');
+      if ('${r['day'] ?? ''}'.isNotEmpty) p.add('${r['day']}');
+      if ('${r['driver_name'] ?? ''}'.isNotEmpty) p.add('${r['driver_name']}');
+      if ('${r['customer_name'] ?? ''}'.isNotEmpty) p.add('${r['customer_name']}');
+      return p.join(' • ');
+    }
     return [
       Panel(child: _kv(S.t('collected_pe'), data!['grand_total'], color: C.green)),
       const SizedBox(height: 10),
-      if (ds.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Center(child: Text(S.t('no_data')))),
-      for (final d in ds)
+      if (rows.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Center(child: Text(S.t('no_data')))),
+      for (final r in rows)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('${d['driver_name'] ?? d['driver']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-              Text(_fmt(d['total']), style: const TextStyle(fontWeight: FontWeight.w800, color: C.green)),
+              Expanded(child: Text(title(r as Map), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
+              Text(_fmt(r['cash']), style: const TextStyle(fontWeight: FontWeight.w800, color: C.green)),
             ]),
-            const SizedBox(height: 8),
-            for (final r in (d['customers'] as List<dynamic>)) ...[
-              _kv('${r['customer_name'] ?? r['customer']} (${r['deliveries']} ${S.t('deliveries_n')})', r['cash']),
-              if ('${r['payment_entries'] ?? ''}'.isNotEmpty || '${r['entry_status'] ?? ''}'.isNotEmpty)
-                Text('${S.t('entries')}: ${r['payment_entries']}  •  ${r['entry_status']}', style: const TextStyle(color: C.sub, fontSize: 12)),
-            ],
+            Text('${r['deliveries']} ${S.t('deliveries_n')}', style: const TextStyle(color: C.sub, fontSize: 12)),
+            if ('${r['payment_entries'] ?? ''}'.isNotEmpty || '${r['entry_status'] ?? ''}'.isNotEmpty)
+              Text('${S.t('entries')}: ${r['payment_entries']}  •  ${r['entry_status']}', style: const TextStyle(color: C.sub, fontSize: 12)),
           ])),
         ),
     ];
@@ -342,10 +359,8 @@ Map<String, dynamic> _demoTrace(String inv) => {
 
 Map<String, dynamic> _demoShift() => {
       'grand_total': 7300,
-      'drivers': [
-        {'driver': 'D1', 'driver_name': 'Ahmed', 'total': 4500, 'customers': [
-          {'customer_name': 'Al-Nour Supermarket', 'deliveries': 1, 'cash': 4500, 'payment_entries': 'ACC-PAY-0001', 'entry_status': 'Draft'}]},
-        {'driver': 'D2', 'driver_name': 'Mohamed', 'total': 2800, 'customers': [
-          {'customer_name': 'Al-Amal Store', 'deliveries': 1, 'cash': 2800, 'payment_entries': 'ACC-PAY-0002', 'entry_status': 'Submitted'}]},
+      'rows': [
+        {'shift': 'SHIFT-00001', 'shift_status': 'Closed', 'driver_name': 'Ahmed', 'customer_name': 'Al-Nour Supermarket', 'deliveries': 1, 'cash': 4500, 'payment_entries': 'ACC-PAY-0001', 'entry_status': 'Draft'},
+        {'shift': 'SHIFT-00002', 'shift_status': 'Closed', 'driver_name': 'Mohamed', 'customer_name': 'Al-Amal Store', 'deliveries': 1, 'cash': 2800, 'payment_entries': 'ACC-PAY-0002', 'entry_status': 'Submitted'},
       ],
     };
