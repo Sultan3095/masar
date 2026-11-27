@@ -78,7 +78,14 @@ def report_stop(delivery_note, status, latitude=None, longitude=None,
     }).insert(ignore_permissions=True)
     out = {"proof": proof.name}
     if status == "Delivered" and (cash_collected or 0) > 0:
-        pe, warning = _cash_payment_draft(proof)
+        # Drivers have no accounting permissions; the draft is built by the system on their behalf.
+        # The driver and proof are recorded in the draft's remarks.
+        user = frappe.session.user
+        frappe.set_user("Administrator")
+        try:
+            pe, warning = _cash_payment_draft(proof)
+        finally:
+            frappe.set_user(user)
         if pe:
             proof.db_set("payment_entry", pe)
             out["payment_entry"] = pe
