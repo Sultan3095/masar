@@ -23,6 +23,8 @@ def _make_driver():
     if not emp:
         company = frappe.db.get_value("Company", {}, "name")
         if not company:
+            if not frappe.db.exists("Warehouse Type", "Transit"):
+                frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
             frappe.get_doc({"doctype": "Company", "company_name": "Masar Test", "abbr": "MT",
                             "default_currency": "EGP", "country": "Egypt"}).insert(ignore_permissions=True)
             company = "Masar Test"
