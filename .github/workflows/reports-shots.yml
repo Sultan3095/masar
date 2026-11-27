@@ -1,5 +1,9 @@
 name: Reports screenshots (real APK on emulator, demo data)
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [reports]
+    paths: ["driver_app/**", ".github/workflows/reports-shots.yml", "demo.sh"]
 jobs:
   video:
     runs-on: ubuntu-latest
