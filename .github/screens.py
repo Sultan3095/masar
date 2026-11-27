@@ -16,6 +16,7 @@ shots = [
     ("13_daily_driver_collection", "/app/query-report/Driver%20Shift%20Close?from_date=2020-01-01&to_date=2030-12-31&group_by=Day%20%26%20Driver", ".dt-scrollable"),
     ("14_overdue_debts", f"/app/query-report/Overdue%20Debts?company={co}&as_of=2030-12-31", ".report-summary"),
     ("15_item_cost_breakdown", f"/app/query-report/Item%20Cost%20Breakdown?company={co}&from_date=2020-01-01&to_date=2030-12-31", ".report-summary"),
+    ("16_supplier_statement", f"/app/query-report/Supplier%20Statement?company={co}&party=Masar%20Test%20Supplier&from_date=2020-01-01&to_date=2030-12-31", ".report-summary"),
     ("06_driver_shift_list", "/app/driver-shift", ".list-row"),
     ("07_delivery_proof_list", "/app/delivery-proof", ".list-row"),
 ]

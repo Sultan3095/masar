@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'api.dart';
 import 'charts.dart';
 import 'driver_screens.dart';
+import 'report_view.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -176,6 +177,7 @@ class _ReportsState extends State<_Reports> {
   bool byInvoice = false;
   bool shift = false;
   bool dashMode = true;
+  bool more = false;
   String shiftGroup = 'Shift & Customer';
   int rangeDays = 1; // 1 = today, 7 = last 7 days, 0 = this month
   bool monthOnly = true;
@@ -186,8 +188,8 @@ class _ReportsState extends State<_Reports> {
   final sc = ScrollController();
   void _mode() {
     final m = S.repMode.value;
-    setState(() { dashMode = m == 0; shift = m == 2; });
-    if (m != 0) load();
+    setState(() { dashMode = m == 0; shift = m == 2; more = m == 3; });
+    if (m == 1 || m == 2) load();
   }
   void _scroll() { if (sc.hasClients) sc.animateTo(S.repScroll.value, duration: const Duration(milliseconds: 900), curve: Curves.easeInOut); }
   @override
@@ -227,14 +229,21 @@ class _ReportsState extends State<_Reports> {
         child: Row(children: [Expanded(child: Text(k, style: const TextStyle(color: C.sub, fontSize: 13))), Text(_fmt(v), style: TextStyle(fontWeight: FontWeight.w700, color: color))]),
       );
 
-  Widget _modes() => Wrap(spacing: 8, children: [
-        ChoiceChip(label: Text(S.t('dash')), selected: dashMode, onSelected: (_) => setState(() => dashMode = true)),
-        ChoiceChip(label: Text(S.t('rep_sales')), selected: !dashMode && !shift, onSelected: (_) { dashMode = false; shift = false; load(); }),
-        ChoiceChip(label: Text(S.t('rep_shift')), selected: !dashMode && shift, onSelected: (_) { dashMode = false; shift = true; load(); }),
+  Widget _modes() => Wrap(spacing: 8, runSpacing: 8, children: [
+        ChoiceChip(label: Text(S.t('dash')), selected: dashMode, onSelected: (_) => setState(() { dashMode = true; more = false; })),
+        ChoiceChip(label: Text(S.t('rep_sales')), selected: !dashMode && !shift && !more, onSelected: (_) { setState(() => more = false); dashMode = false; shift = false; load(); }),
+        ChoiceChip(label: Text(S.t('rep_shift')), selected: !dashMode && shift && !more, onSelected: (_) { setState(() => more = false); dashMode = false; shift = true; load(); }),
+        ChoiceChip(label: Text(S.t('rep_more')), selected: more, onSelected: (_) => setState(() { more = true; dashMode = false; shift = false; })),
       ]);
 
   @override
   Widget build(BuildContext c) {
+    if (more) {
+      return Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 0), child: _modes()),
+        const Expanded(child: ReportView()),
+      ]);
+    }
     if (dashMode) return ListView(controller: sc, padding: const EdgeInsets.all(18), children: [_modes(), const SizedBox(height: 14), const _DashView()]);
     final rows = (data?['rows'] as List<dynamic>?) ?? [];
     return ListView(controller: sc, padding: const EdgeInsets.all(18), children: [

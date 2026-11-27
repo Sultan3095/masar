@@ -361,6 +361,50 @@ def shift_close(from_date, to_date, driver=None, customer=None, shift=None, grou
             "grand_total": sum(r["cash"] for r in rows)}
 
 
+# The reports the manager app may open. Anything else is refused, so the app can never run an arbitrary report.
+APP_REPORTS = (
+    "Customer Statement",
+    "Supplier Statement",
+    "Customers and Suppliers",
+    "Monthly Revenue and Collection",
+    "Overdue Debts",
+    "Item Cost Breakdown",
+    "Driver Shift Close",
+)
+
+
+@frappe.whitelist()
+def report_rows(report, filters=None):
+    """One of the Masar reports, run by ERPNext's own report runner, shaped for the app: columns, rows, summary cards."""
+    frappe.only_for(("Fleet Manager", "Accounts Manager", "Accounts User", "System Manager"))
+    if report not in APP_REPORTS:
+        frappe.throw(_("This report is not available in the app"), frappe.PermissionError)
+    if isinstance(filters, str):
+        filters = json.loads(filters)
+    filters = dict(filters or {})
+    if not filters.get("company"):
+        filters["company"] = frappe.defaults.get_user_default("Company") or frappe.db.get_value("Company", {}, "name")
+    from frappe.desk.query_report import run as run_query_report
+
+    res = run_query_report(report, filters=filters, ignore_prepared_report=True) or {}
+    cols = []
+    for col in res.get("columns") or []:
+        if isinstance(col, (list, tuple)):  # old-style [label, fieldname, type, width]
+            label, fieldname, ftype = (list(col) + [None, None, None])[:3]
+            cols.append({"label": label or fieldname, "fieldname": fieldname, "fieldtype": ftype or "Data"})
+        else:
+            cols.append({"label": col.get("label") or col.get("fieldname"),
+                         "fieldname": col.get("fieldname"), "fieldtype": col.get("fieldtype") or "Data"})
+    rows = []
+    for r in res.get("result") or []:
+        if isinstance(r, dict):
+            rows.append(r)
+        else:  # list-of-lists results line up with the columns
+            rows.append({c["fieldname"]: v for c, v in zip(cols, r) if c["fieldname"]})
+    return {"report": report, "columns": cols, "rows": rows,
+            "summary": res.get("report_summary") or [], "chart": res.get("chart")}
+
+
 @frappe.whitelist()
 def dashboard(from_date=None, to_date=None, company=None):
     """KPIs and chart data for the manager app (same numbers as the ERPNext Masar dashboard)."""

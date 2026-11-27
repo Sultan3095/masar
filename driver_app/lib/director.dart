@@ -102,6 +102,17 @@ Future<void> runReportsScene() async {
   _cap('إقفال الوردية لكل سائق وعميل', 'Shift close per driver and customer');
   S.repMode.value = 2;
   await _w(8);
+  S.repMode.value = 3;
+  S.repReport.value = 0;
+  await _w(12);
+  _cap('تقارير تفصيلية: كشف حساب عميل', 'More reports: customer statement');
+  S.repReport.value = 4;
+  await _w(10);
+  _cap('الديون المتأخرة بأعمار التأخير', 'Overdue debts with aging');
+  S.repReport.value = 5;
+  await _w(10);
+  _cap('تكلفة الأصناف حسب مركز التكلفة', 'Item cost by cost center');
+  S.repReport.value = 0;
   S.repMode.value = 0;
   S.toggleLang();
   _cap('نفس الشاشة بالإنجليزي', 'Same screen in English');
@@ -110,5 +121,11 @@ Future<void> runReportsScene() async {
   await _w(8);
   S.repMode.value = 2;
   await _w(8);
+  S.repMode.value = 3;
+  S.repReport.value = 0;
+  await _w(12);
+  S.repReport.value = 4;
+  await _w(10);
+  S.repReport.value = 0;
   S.caption.value = '';
 }

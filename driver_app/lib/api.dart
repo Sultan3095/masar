@@ -127,6 +127,14 @@ class Api {
     return jsonDecode(r.body)['message'] as Map<String, dynamic>;
   }
 
+  /// One of the Masar reports, run by ERPNext's own report runner (the server refuses anything not on its list).
+  Future<Map<String, dynamic>> runReport(String report, Map<String, String> filters) async {
+    final u = _u('report_rows').replace(queryParameters: {'report': report, 'filters': jsonEncode(filters)});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 60));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> _post(String m) async {
     final r = await http.post(_u(m), headers: _h, body: '{}').timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');

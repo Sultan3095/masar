@@ -31,6 +31,7 @@ const _ar = {
   'active': 'سائق شغال', 'deliveries': 'تسليمات اليوم', 'on_time': 'في الميعاد', 'cash_today': 'تحصيل اليوم',
   'alerts': 'تنبيهات', 'moving': 'يتحرك', 'stopped': 'واقف', 'offline': 'أوفلاين',
   'sample': 'بيانات تجريبية', 'lang': 'EN', 'close': 'إغلاق', 'km': 'كم', 'egp': 'ج.م',
+  'rep_more': 'تقارير تفصيلية', 'rp_cs': 'كشف حساب عميل', 'rp_ss': 'كشف حساب مورد', 'rp_csx': 'العملاء والموردين', 'rp_mrc': 'الإيراد والتحصيل الشهري', 'rp_od': 'الديون المتأخرة', 'rp_icb': 'تكلفة الأصناف', 'rp_dsc': 'تحصيل السائقين', 'party': 'الطرف', 'run': 'اعرض', 'rows_n': 'صفوف', 'last30': 'آخر ٣٠ يوم', 'this_year': 'السنة', 'lb_date': 'التاريخ', 'lb_voucher': 'المستند', 'lb_debit': 'مدين', 'lb_credit': 'دائن', 'lb_balance': 'الرصيد', 'lb_invoice': 'الفاتورة', 'lb_customer': 'العميل', 'lb_due': 'تاريخ الاستحقاق', 'lb_days_late': 'أيام التأخير', 'lb_item': 'الصنف', 'lb_cc': 'مركز التكلفة', 'lb_qty': 'الكمية', 'lb_cost': 'التكلفة (صافي)', 'lb_day': 'اليوم', 'lb_cash': 'الكاش المحصّل', 'lb_last_posting': 'آخر حركة', 'lb_opening': 'رصيد أول المدة', 'lb_debits': 'إجمالي المدين', 'lb_credits': 'إجمالي الدائن', 'lb_closing': 'الرصيد النهائي', 'lb_overdue_total': 'إجمالي المتأخر', 'lb_late_invoices': 'فواتير متأخرة', 'lb_1_30': '١-٣٠ يوم', 'lb_31_60': '٣١-٦٠ يوم', 'lb_91p': '٩١+ يوم', 'lb_total_cost': 'إجمالي التكلفة (صافي)', 'lb_parties': 'عدد الحسابات', 'lb_total_balance': 'إجمالي الأرصدة',
   'a1': 'أحمد واقف ٢٥ دقيقة', 'a2': 'محمد خرج من المسار', 'a3': 'خالد أوفلاين من ١٠ دقائق',
 };
 const _en = {
@@ -57,6 +58,7 @@ const _en = {
   'active': 'drivers active', 'deliveries': 'Deliveries today', 'on_time': 'On time', 'cash_today': 'Cash today',
   'alerts': 'Alerts', 'moving': 'Moving', 'stopped': 'Stopped', 'offline': 'Offline',
   'sample': 'Sample data', 'lang': 'عربي', 'close': 'Close', 'km': 'km', 'egp': 'EGP',
+  'rep_more': 'More reports', 'rp_cs': 'Customer statement', 'rp_ss': 'Supplier statement', 'rp_csx': 'Customers & suppliers', 'rp_mrc': 'Monthly revenue', 'rp_od': 'Overdue debts', 'rp_icb': 'Item cost', 'rp_dsc': 'Driver collection', 'party': 'Party', 'run': 'Show', 'rows_n': 'rows', 'last30': 'Last 30 days', 'this_year': 'Year', 'lb_date': 'Date', 'lb_voucher': 'Voucher', 'lb_debit': 'Debit', 'lb_credit': 'Credit', 'lb_balance': 'Balance', 'lb_invoice': 'Invoice', 'lb_customer': 'Customer', 'lb_due': 'Due date', 'lb_days_late': 'Days late', 'lb_item': 'Item', 'lb_cc': 'Cost center', 'lb_qty': 'Qty', 'lb_cost': 'Cost (net)', 'lb_day': 'Day', 'lb_cash': 'Cash collected', 'lb_last_posting': 'Last posting', 'lb_opening': 'Opening', 'lb_debits': 'Debits', 'lb_credits': 'Credits', 'lb_closing': 'Closing', 'lb_overdue_total': 'Overdue total', 'lb_late_invoices': 'Late invoices', 'lb_1_30': '1-30 days', 'lb_31_60': '31-60 days', 'lb_91p': '91+ days', 'lb_total_cost': 'Total cost (net)', 'lb_parties': 'Parties', 'lb_total_balance': 'Total balance',
   'a1': 'Ahmed stopped for 25 min', 'a2': 'Mohamed left the route', 'a3': 'Khaled offline for 10 min',
 };
 
@@ -91,6 +93,7 @@ class AppState extends ChangeNotifier {
   final mgrTab = ValueNotifier<int>(0);
   final repMode = ValueNotifier<int>(0); // 0 dashboard, 1 sales vs collected, 2 shift close (demo scene only)
   final repScroll = ValueNotifier<double>(0);
+  final repReport = ValueNotifier<int>(0); // which detailed report the Reports tab shows (demo scene drives it)
   List<Drv> drivers = [];
   Timer? _tick;
   double collected = 0;
