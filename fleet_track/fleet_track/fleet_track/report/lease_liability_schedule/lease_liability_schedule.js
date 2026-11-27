@@ -1,4 +1,4 @@
-frappe.query_reports["Lease Liability Schedule (IFRS 16)"] = {
+frappe.query_reports["Lease Liability Schedule"] = {
 	filters: [
 		{ fieldname: "payment", label: __("Payment per Period"), fieldtype: "Currency", reqd: 1 },
 		{ fieldname: "periods", label: __("Number of Payments"), fieldtype: "Int", reqd: 1 },

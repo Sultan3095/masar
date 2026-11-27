@@ -1,5 +1,5 @@
 {
- "doctype": "Report", "name": "Lease Liability Schedule (IFRS 16)", "report_name": "Lease Liability Schedule (IFRS 16)",
+ "doctype": "Report", "name": "Lease Liability Schedule", "report_name": "Lease Liability Schedule",
  "ref_doctype": "Company", "report_type": "Script Report", "is_standard": "Yes",
  "module": "Fleet Track", "add_total_row": 1,
  "roles": [{"role": "Accounts Manager"}, {"role": "System Manager"}]

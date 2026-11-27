@@ -1,0 +1,24 @@
+{
+ "doctype": "Report",
+ "name": "Supplier Statement",
+ "report_name": "Supplier Statement",
+ "ref_doctype": "Supplier",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "Fleet Track",
+ "add_total_row": 0,
+ "roles": [
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Fleet Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ]
+}

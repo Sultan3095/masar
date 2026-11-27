@@ -20,18 +20,25 @@ def run():
                                 ["name", "delivery_note", "payment_entry"], as_dict=True)
     if proof:
         out["draft_payment_entry"] = proof.payment_entry
-        try:
-            from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
+    # one delivery that goes the whole way: delivery note, invoice, trip, driver cash on delivery
+    try:
+        from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
+        from fleet_track.fleet_track import api
 
-            dn = frappe.get_doc("Delivery Note", proof.delivery_note)
-            if dn.docstatus == 0:
-                dn.submit()
-            inv = make_sales_invoice(proof.delivery_note)
-            inv.insert(ignore_permissions=True)
-            inv.submit()
-            out["invoice"] = inv.name
-        except Exception:
-            out["invoice_error"] = frappe.get_traceback()[-600:]
+        email, drv = smoke._make_driver()
+        dn = frappe.get_doc("Delivery Note", smoke._make_delivery_note())
+        dn.submit()
+        inv = make_sales_invoice(dn.name)
+        inv.insert(ignore_permissions=True)
+        inv.submit()
+        smoke._make_trip(drv, dn.name)
+        frappe.set_user(email)
+        api.report_stop(dn.name, "Delivered", latitude=30.05, longitude=31.25, cash_collected=60, client_ref="seed-1")
+        frappe.set_user("Administrator")
+        out["invoice"] = inv.name
+    except Exception:
+        frappe.set_user("Administrator")
+        out["invoice_error"] = frappe.get_traceback()[-600:]
     frappe.db.commit()
     json.dump(out, open("/tmp/seed.json", "w"))
     print("SEED", out)

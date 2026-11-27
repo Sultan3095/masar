@@ -3,7 +3,7 @@
 Source: Delivery Proofs with status Delivered and cash. Shifts are Driver Shift records (opened and
 closed by drivers in the app). Proofs recorded while the driver had no open shift show as "No shift".
 Date filters use the time the proof was recorded.
-Group by: Shift & Customer (default), Shift, Day, Driver, Customer, Driver & Customer.
+Group by: Shift & Customer (default), Shift, Day, Driver, Customer, Driver & Customer, Day & Driver (the daily driver collection).
 """
 import frappe
 from frappe import _
@@ -16,6 +16,7 @@ GROUPS = {
     "Driver": ("driver",),
     "Customer": ("customer",),
     "Driver & Customer": ("driver", "customer"),
+    "Day & Driver": ("day", "driver"),
 }
 
 

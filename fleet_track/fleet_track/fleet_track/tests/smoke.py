@@ -398,4 +398,102 @@ def run():
         except frappe.PermissionError:
             _ok(True, "accountant is refused " + fn)
     frappe.set_user("Administrator")
+    # ---- statements, party balances, monthly summary, daily driver collection
+    from erpnext.accounts.utils import get_balance_on
+    from fleet_track.fleet_track.report.party_statement.party_statement import get_rows
+    from fleet_track.fleet_track.report.customers_and_suppliers.customers_and_suppliers import execute as pbal
+    from fleet_track.fleet_track.report.monthly_revenue_and_collection.monthly_revenue_and_collection import execute as monthly
+    from fleet_track.fleet_track.report.driver_shift_close.driver_shift_close import get_data as dsc
+
+    co2 = frappe.db.get_value("Company", {}, "name")
+    rows, opening, closing = get_rows("Customer", "Masar Test Customer", co2, "2020-01-01", "2030-12-31")
+    ledger = get_balance_on(party_type="Customer", party="Masar Test Customer", company=co2, date="2030-12-31")
+    _ok(round(closing, 2) == round(ledger, 2), "customer statement closing equals ERPNext's own ledger balance (%s)" % round(closing, 2))
+    _ok(rows[0]["voucher_no"] == "Opening balance" and rows[-1]["voucher_no"] == "Closing balance" and opening == 0,
+        "customer statement has opening and closing rows, opening 0 from 2020")
+    run_bal = rows[0]["balance"]
+    for r in rows[1:-1]:
+        run_bal += r["debit"] - r["credit"]
+    _ok(round(run_bal, 2) == round(closing, 2), "customer statement running balance adds up")
+    r2, op2, cl2 = get_rows("Customer", "Masar Test Customer", co2, "2031-01-01", "2031-12-31")
+    _ok(round(op2, 2) == round(closing, 2) and len(r2) == 2, "statement for a later period opens with the earlier closing balance")
+    srows, _o, scl = get_rows("Supplier", "Nobody", co2, "2020-01-01", "2030-12-31")
+    _ok(len(srows) == 2 and scl == 0, "supplier statement for a party with no postings is just opening and closing")
+    _c, prow, _m, _ch, psum = pbal({"company": co2, "party_type": "Customer", "to_date": "2030-12-31"})
+    me = [r for r in prow if r["party"] == "Masar Test Customer"][0]
+    _ok(round(me["balance"], 2) == round(ledger, 2), "Customers and Suppliers shows the same balance as the ledger")
+    pbal({"company": co2, "party_type": "Supplier", "to_date": "2030-12-31"})
+    _ok(True, "Customers and Suppliers opens for suppliers")
+    _c, mrows, _m, mchart, msum = monthly({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31"})
+    tn = sum(r["net_sales"] for r in mrows); tc = sum(r["collected"] for r in mrows)
+    _ok(round(tn) == 21000 and round(tc) == 5200, "monthly summary: net sales 21,000 (22,000 less 1,000 credit note), collected 5,200 (4,500 + 700 advance): got %s / %s" % (tn, tc))
+    _ok(bool(mchart) and bool(msum), "monthly summary has a chart and summary cards")
+    dd = dsc("2020-01-01", "2030-12-31", None, None, None, "Day & Driver")
+    _ok(len(dd) == 1 and dd[0]["day"] and dd[0]["driver"], "daily driver collection: one row per day and driver")
+    _ok(round(dd[0]["cash"]) == sum(round(x["cash"]) for x in dsc("2020-01-01", "2030-12-31", None, None, None, "Driver")),
+        "daily driver collection total equals the per-driver total")
+    # ---- overdue debts: invoices by days late, in aging buckets
+    from fleet_track.fleet_track.report.overdue_debts.overdue_debts import get_data as overdue
+    today = frappe.utils.today()
+    od = overdue(co2, frappe.utils.add_days(today, 10), None, "Invoice", 1)
+    _ok(round(sum(r["outstanding"] for r in od)) == 16500 and all(r["b1"] == r["outstanding"] for r in od),
+        "overdue debts 10 days on: 16,500 outstanding, all in the 1-30 bucket: got %s" % round(sum(r["outstanding"] for r in od)))
+    od2 = overdue(co2, frappe.utils.add_days(today, 100), None, "Invoice", 1)
+    _ok(round(sum(r["b4"] for r in od2)) == 16500, "overdue debts 100 days on: all in the 91+ bucket")
+    od3 = overdue(co2, frappe.utils.add_days(today, 45), None, "Customer", 1)
+    _ok(len(od3) == 2 and round(sum(r["b2"] for r in od3)) == 16500 and sum(r["invoices"] for r in od3) == len(od),
+        "overdue debts by customer: 2 customers, 31-60 bucket, invoice count matches")
+    _ok(overdue(co2, today, None, "Invoice", 1) == [], "nothing is overdue on the due date itself")
+    _ok(round(od[0]["outstanding"]) > 0 and od[0]["days_late"] >= 10, "oldest overdue invoice comes first with its days late")
+
+    # ---- item cost by cost center, project and accounting dimension (purchase invoice items)
+    from fleet_track.fleet_track.report.item_cost_breakdown.item_cost_breakdown import get_data as icost
+    pi_name = None
+    try:
+        frappe.set_user("Administrator")
+        _mk("Supplier Group", "supplier_group_name", "All Supplier Groups", is_group=1)
+        sup = _mk("Supplier", "supplier_name", "Masar Test Supplier", supplier_group="All Supplier Groups")
+        proj = _mk("Project", "project_name", "Masar Test Project", company=co2)
+        root_cc = frappe.db.get_value("Cost Center", {"company": co2, "is_group": 1, "parent_cost_center": ["in", ["", None]]}, "name")
+        _mk("Cost Center", "cost_center_name", "Masar Fleet CC", parent_cost_center=root_cc, company=co2, is_group=0)
+        cc2 = frappe.db.get_value("Cost Center", {"cost_center_name": "Masar Fleet CC", "company": co2}, "name")
+        exp = frappe.db.get_value("Account", {"company": co2, "account_type": "Expense Account", "is_group": 0}, "name") or \
+            frappe.db.get_value("Account", {"company": co2, "root_type": "Expense", "is_group": 0}, "name")
+        pi = frappe.get_doc({"doctype": "Purchase Invoice", "supplier": sup, "company": co2, "bill_no": "T1",
+                             "items": [{"item_code": "MASAR-TEST-ITEM", "qty": 2, "rate": 300, "expense_account": exp,
+                                        "cost_center": cc2, "project": proj}]}).insert(ignore_permissions=True)
+        pi.submit()
+        pi_name = pi.name
+    except Exception:
+        print("NOTE: could not create a test Purchase Invoice:", frappe.get_traceback()[-400:])
+    if pi_name:
+        base = {"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31"}
+        rows_i, _k, _d = icost({**base, "group_by": "Item"})
+        _ok(len(rows_i) == 1 and round(rows_i[0]["cost"]) == 600 and round(rows_i[0]["qty"]) == 2, "item cost: 2 x 300 = 600 net")
+        rows_c, _k, _d = icost({**base, "group_by": "Cost Center", "cost_center": cc2})
+        _ok(len(rows_c) == 1 and round(rows_c[0]["cost"]) == 600, "item cost filtered to one cost center")
+        rows_p, _k, _d = icost({**base, "group_by": "Project", "project": proj})
+        _ok(len(rows_p) == 1 and round(rows_p[0]["cost"]) == 600, "item cost filtered to one project")
+        rows_x, _k, _d = icost({**base, "group_by": "Cost Center", "cost_center": "No such cost center"})
+        _ok(rows_x == [], "item cost for another cost center is empty")
+    else:
+        _ok(len(icost({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Item"})[0]) == 0,
+            "item cost report runs (no purchase invoice could be created in the test, so its numbers are NOT proven)")
+
+    # ---- the three reports must also open through ERPNext's own report loader (the way the desk opens them)
+    from frappe.desk.query_report import run as run_report
+    co = frappe.db.get_value("Company", {}, "name")
+    for rname, flt in (
+        ("Sales vs Collected", {"company": co, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Customer"}),
+        ("Driver Shift Close", {"from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Shift & Customer"}),
+        ("Customer Statement", {"company": co, "party": "Masar Test Customer", "from_date": "2020-01-01", "to_date": "2030-12-31"}),
+        ("Supplier Statement", {"company": co, "party": "Masar Test Customer", "from_date": "2020-01-01", "to_date": "2030-12-31"}),
+        ("Customers and Suppliers", {"company": co, "party_type": "Customer", "to_date": "2030-12-31"}),
+        ("Monthly Revenue and Collection", {"company": co, "from_date": "2020-01-01", "to_date": "2030-12-31"}),
+        ("Overdue Debts", {"company": co, "as_of": "2030-12-31"}),
+        ("Item Cost Breakdown", {"company": co, "from_date": "2020-01-01", "to_date": "2030-12-31"}),
+        ("Lease Liability Schedule", {"payment": 1000, "periods": 36, "payments_per_year": "12", "annual_rate": 12, "start_date": "2026-01-01"}),
+    ):
+        res = run_report(rname, filters=flt)
+        _ok(bool(res.get("result")), "desk report loader opens " + rname)
     print("ALL API CHECKS PASSED")

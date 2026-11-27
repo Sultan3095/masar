@@ -8,7 +8,7 @@ import 'api.dart';
 import 'tracker.dart';
 
 const _ar = {
-  'g_sc': 'وردية وعميل', 'g_s': 'وردية', 'g_d': 'يوم', 'g_dr': 'سائق', 'g_c': 'عميل', 'g_drc': 'سائق وعميل',
+  'g_sc': 'وردية وعميل', 'g_s': 'وردية', 'g_d': 'يوم', 'g_dr': 'سائق', 'g_c': 'عميل', 'g_drc': 'سائق وعميل', 'g_dd': 'يوم وسائق',
   'r_today': 'النهارده', 'r_7': '٧ أيام', 'r_month': 'الشهر', 'min': 'دقيقة', 'a_offline': 'أوفلاين', 'a_stopped': 'واقف',
   'bad_login': 'السيرفر أو بيانات الدخول غلط', 'no_access': 'الحساب ده مش مربوط بسائق أو مدير', 'signin': 'دخول', 'signout': 'خروج',
   'waiting_sync': 'في انتظار المزامنة', 'synced': 'تمت المزامنة', 'saved_offline': 'اتحفظ على الموبايل وهيتبعت لما النت يرجع', 'sync_now': 'زامن دلوقتي',
@@ -34,7 +34,7 @@ const _ar = {
   'a1': 'أحمد واقف ٢٥ دقيقة', 'a2': 'محمد خرج من المسار', 'a3': 'خالد أوفلاين من ١٠ دقائق',
 };
 const _en = {
-  'g_sc': 'Shift & customer', 'g_s': 'Shift', 'g_d': 'Day', 'g_dr': 'Driver', 'g_c': 'Customer', 'g_drc': 'Driver & customer',
+  'g_sc': 'Shift & customer', 'g_s': 'Shift', 'g_d': 'Day', 'g_dr': 'Driver', 'g_c': 'Customer', 'g_drc': 'Driver & customer', 'g_dd': 'Day & driver',
   'r_today': 'Today', 'r_7': '7 days', 'r_month': 'Month', 'min': 'min', 'a_offline': 'offline', 'a_stopped': 'stopped',
   'bad_login': 'Wrong server or sign-in details', 'no_access': 'This account is not linked to a driver or a manager', 'signin': 'Sign in', 'signout': 'Sign out',
   'waiting_sync': 'waiting to sync', 'synced': 'Synced', 'saved_offline': 'Saved on the phone. It will send when the signal is back', 'sync_now': 'Sync now',

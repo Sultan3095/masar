@@ -244,7 +244,7 @@ class _ReportsState extends State<_Reports> {
         if (!shift) _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
         if (!shift) _toggle('this_month', 'rep_today', monthOnly, (v) => monthOnly = v),
         if (shift) Wrap(spacing: 8, children: [
-          for (final g in const [['Shift & Customer', 'g_sc'], ['Shift', 'g_s'], ['Day', 'g_d'], ['Driver', 'g_dr'], ['Customer', 'g_c'], ['Driver & Customer', 'g_drc']])
+          for (final g in const [['Shift & Customer', 'g_sc'], ['Shift', 'g_s'], ['Day', 'g_d'], ['Driver', 'g_dr'], ['Customer', 'g_c'], ['Driver & Customer', 'g_drc'], ['Day & Driver', 'g_dd']])
             ChoiceChip(label: Text(S.t(g[1])), selected: shiftGroup == g[0], onSelected: (_) { shiftGroup = g[0]; load(); }),
         ]),
         if (shift) Wrap(spacing: 8, children: [
@@ -452,7 +452,7 @@ class _DashViewState extends State<_DashView> {
       ]),
       const SizedBox(height: 12),
       GridView.count(
-        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 2.1,
+        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.7,
         children: [
           _kpi(S.t('sold'), _fmt(k['sold']), C.teal),
           _kpi(S.t('collected_pe'), _fmt(k['collected']), C.green),
