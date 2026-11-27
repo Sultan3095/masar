@@ -52,10 +52,13 @@ def _make_delivery_note():
     _mk("Item Group", "item_group_name", "All Item Groups", is_group=1)
     _mk("Customer Group", "customer_group_name", "All Customer Groups", is_group=1)
     _mk("Territory", "territory_name", "All Territories", is_group=1)
+    _mk("Item Group", "item_group_name", "Masar Items", parent_item_group="Masar Items")
+    _mk("Customer Group", "customer_group_name", "Masar Customers", parent_customer_group="All Customer Groups")
+    _mk("Territory", "territory_name", "Masar Area", parent_territory="All Territories")
     cust = _mk("Customer", "customer_name", "Masar Test Customer",
-               customer_group="All Customer Groups", territory="All Territories")
+               customer_group="Masar Customers", territory="Masar Area")
     item = _mk("Item", "item_code", "MASAR-TEST-ITEM", item_name="Masar test item",
-               item_group="All Item Groups", stock_uom="Nos", is_stock_item=0)
+               item_group="Masar Items", stock_uom="Nos", is_stock_item=0)
     dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": company,
                          "items": [{"item_code": item, "qty": 1, "rate": 100}]}).insert(ignore_permissions=True)
     return dn.name
