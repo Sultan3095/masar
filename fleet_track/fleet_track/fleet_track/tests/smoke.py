@@ -513,7 +513,7 @@ def run():
     except Exception:
         print("NOTE: could not create a test Purchase Invoice:", frappe.get_traceback()[-400:])
     if pi_name:
-        base = {"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31"}
+        base = {"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "cost_basis": "Purchase Cost"}
         rows_i, _k, _d = icost({**base, "group_by": "Item"})
         _ok(len(rows_i) == 1 and round(rows_i[0]["cost"]) == 600 and round(rows_i[0]["qty"]) == 2, "item cost: 2 x 300 = 600 net")
         if cc2:
@@ -528,8 +528,12 @@ def run():
             _ok(True, "item cost: no project could be created, so the project filter is NOT proven")
         rows_x, _k, _d = icost({**base, "group_by": "Cost Center", "cost_center": "No such cost center"})
         _ok(rows_x == [], "item cost for another cost center is empty")
+        # COGS is the default basis: it must run on the real tables, and purchase invoices must not feed it
+        rows_g, _k, _d = icost({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Item"})
+        _ok(isinstance(rows_g, list) and all(round(r["cost"]) != 600 or r["item_code"] != rows_i[0]["item_code"] for r in rows_g),
+            "item cost COGS (default basis) runs on the real tables and does not read purchase invoices")
     else:
-        _ok(len(icost({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Item"})[0]) == 0,
+        _ok(len(icost({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Item", "cost_basis": "Purchase Cost"})[0]) == 0,
             "item cost report runs (no purchase invoice could be created in the test, so its numbers are NOT proven)")
 
     # ---- the three reports must also open through ERPNext's own report loader (the way the desk opens them)
