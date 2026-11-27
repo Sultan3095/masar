@@ -52,6 +52,7 @@ class ReportView extends StatefulWidget {
 class _ReportViewState extends State<ReportView> {
   late int idx = S.repReport.value;
   int range = 0; // 0 this month, 1 last 30 days, 2 this year
+  int basis = 0; // item cost: 0 COGS (default), 1 purchase cost
   final party = TextEditingController();
   bool loading = false;
   String? error;
@@ -108,6 +109,7 @@ class _ReportViewState extends State<ReportView> {
     } else {
       f['from_date'] = from;
       f['to_date'] = today;
+      if (rep.name == 'Item Cost Breakdown') f['cost_basis'] = basis == 0 ? 'COGS' : 'Purchase Cost';
     }
     return f;
   }
@@ -164,6 +166,10 @@ class _ReportViewState extends State<ReportView> {
           _chip(S.t('this_month'), range == 0, () { range = 0; load(); }),
           _chip(S.t('last30'), range == 1, () { range = 1; load(); }),
           _chip(S.t('this_year'), range == 2, () { range = 2; load(); }),
+        ],
+        if (rep.name == 'Item Cost Breakdown') ...[
+          _chip(S.t('basis_cogs'), basis == 0, () { basis = 0; load(); }),
+          _chip(S.t('basis_purchase'), basis == 1, () { basis = 1; load(); }),
         ],
         if (rep.party)
           SizedBox(
@@ -290,6 +296,22 @@ class _ReportViewState extends State<ReportView> {
           ],
         };
       case 'Item Cost Breakdown':
+        if (basis == 1) {
+          return {
+            'columns': [
+              {'label': 'Item', 'fieldname': 'item_code', 'fieldtype': 'Data'},
+              {'label': 'Cost center', 'fieldname': 'cost_center', 'fieldtype': 'Data'},
+              {'label': 'Qty', 'fieldname': 'qty', 'fieldtype': 'Float'},
+              {'label': 'Cost (net)', 'fieldname': 'cost', 'fieldtype': 'Currency'},
+            ],
+            'rows': [
+              {'item_code': 'MASAR-TEST-ITEM', 'cost_center': 'Masar Fleet CC - MT', 'qty': 40.0, 'cost': 12000.0},
+            ],
+            'summary': [
+              {'label': 'Total cost (net)', 'value': 12000.0, 'datatype': 'Currency'},
+            ],
+          };
+        }
         return {
           'columns': [
             {'label': 'Item', 'fieldname': 'item_code', 'fieldtype': 'Data'},
