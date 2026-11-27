@@ -297,7 +297,7 @@ def sales_vs_collected(from_date, to_date, group_by="Customer", customer=None, d
     from fleet_track.fleet_track.report.sales_vs_collected.sales_vs_collected import execute
 
     company = company or frappe.defaults.get_user_default("Company") or frappe.db.get_value("Company", {}, "name")
-    cols, rows, msg = execute({"company": company, "from_date": from_date, "to_date": to_date,
+    cols, rows, msg, _chart, _summary = execute({"company": company, "from_date": from_date, "to_date": to_date,
                                "group_by": group_by, "customer": customer or None, "driver": driver or None})
     out = {"company": company, "currency": frappe.db.get_value("Company", company, "default_currency"),
            "rows": rows, "note": msg}
@@ -325,40 +325,3 @@ def dashboard(from_date=None, to_date=None, company=None):
 
     return metrics.dashboard(from_date, to_date, company)
 
-
-def _card(key, fieldtype="Currency"):
-    from fleet_track.fleet_track import metrics
-
-    f, t = metrics.default_range()
-    k = metrics.kpis(f, t)
-    return {"value": k[key], "fieldtype": fieldtype}
-
-
-@frappe.whitelist()
-def card_sold():
-    return _card("sold")
-
-
-@frappe.whitelist()
-def card_collected():
-    return _card("collected")
-
-
-@frappe.whitelist()
-def card_outstanding():
-    return _card("outstanding")
-
-
-@frappe.whitelist()
-def card_overdue():
-    return _card("overdue")
-
-
-@frappe.whitelist()
-def card_collected_pct():
-    return _card("collected_pct", "Percent")
-
-
-@frappe.whitelist()
-def card_draft_cash():
-    return _card("draft_cash")

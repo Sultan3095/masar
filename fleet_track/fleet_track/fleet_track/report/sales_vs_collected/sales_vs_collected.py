@@ -115,4 +115,20 @@ def execute(filters=None):
     if by_invoice and adv_by_cust:
         msg = _("Unallocated advances not applied to any invoice: {0}").format(
             ", ".join(f"{c}: {a:,.2f}" for c, a in adv_by_cust.items()))
-    return cols, rows, msg
+    tot = {k: sum((r.get(k) or 0) for r in rows) for k in ("sold", "collected", "deductions", "outstanding")}
+    summary = [
+        {"label": _("Sold"), "value": tot["sold"], "datatype": "Currency", "currency": cur, "indicator": "Blue"},
+        {"label": _("Collected"), "value": tot["collected"], "datatype": "Currency", "currency": cur, "indicator": "Green"},
+        {"label": _("Outstanding"), "value": tot["outstanding"], "datatype": "Currency", "currency": cur, "indicator": "Orange"},
+        {"label": _("Collected %"), "value": (tot["collected"] / tot["sold"] * 100) if tot["sold"] else 0,
+         "datatype": "Percent", "indicator": "Green"},
+    ]
+    top = sorted(rows, key=lambda r: -(r.get("sold") or 0))[:10]
+    chart = None
+    if top:
+        key = "invoice" if by_invoice else "customer_name"
+        chart = {"data": {"labels": [str(r.get(key) or r.get("customer")) for r in top],
+                          "datasets": [{"name": _("Sold"), "values": [r["sold"] for r in top]},
+                                       {"name": _("Collected"), "values": [r["collected"] for r in top]}]},
+                 "type": "bar", "colors": ["#2E8BC0", "#3DAA6E"]}
+    return cols, rows, msg, chart, summary

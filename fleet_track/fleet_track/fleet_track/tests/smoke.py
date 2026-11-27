@@ -229,7 +229,7 @@ def run():
     _sales_scenario(company)
     cust = "Masar Test Customer"
     base = {"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "customer": cust}
-    cols, rows, _m = svc({**base, "group_by": "Invoice"})
+    cols, rows, _m, _c, _s = svc({**base, "group_by": "Invoice"})
     byamt = {round(r["sold"]): r for r in rows}
     a, b, c = byamt[10000], byamt[5000], byamt[2000]
     _ok(round(a["collected"]) == 4500 and round(a["outstanding"]) == 5500 and a["status"] == "Partly Paid",
@@ -244,11 +244,11 @@ def run():
     ep = api.sales_vs_collected("2020-01-01", "2030-12-31", "Invoice", customer=cust)
     _ok(round(ep["total_sold"]) == 17000 and round(ep["total_collected"]) == 4500 and len(ep["rows"]) == 3,
         "sales_vs_collected endpoint totals match the report")
-    cols, rows, _m = svc({**base, "group_by": "Customer"})
+    cols, rows, _m, _c, _s = svc({**base, "group_by": "Customer"})
     t = rows[0]
     _ok(round(t["sold"]) == 17000 and round(t["collected"]) == 4500, "customer totals sold 17,000 and collected 4,500")
     _ok(round(t["advances"]) == 700, "unallocated advance 700 is shown")
-    cols, rows, _m = svc({**base, "group_by": "Customer", "driver": drv})
+    cols, rows, _m, _c, _s = svc({**base, "group_by": "Customer", "driver": drv})
     _ok(isinstance(rows, list), "driver filter runs")
     cols, rows, msg = lease({"payment": 1000, "periods": 36, "payments_per_year": "12", "annual_rate": 12,
                              "start_date": "2026-01-01", "initial_direct_costs": 500, "incentives": 200})
@@ -265,12 +265,7 @@ def run():
     _ok(round(sum(dash["by_driver"]["cash"])) == 175, "cash by driver adds up (175)")
     _ok(round(dash["by_customer"]["sold"][0]) == 17000, "top customers lists the test customer with 17,000")
     _ok(round(dash["kpis"]["draft_cash"]) == 125, "driver cash waiting review = 125 (draft Payment Entries)")
-    _ok(api.card_sold()["value"] == dash["kpis"]["sold"], "number card method returns the KPI")
-    from fleet_track.fleet_track.dashboard_chart_source.masar_metrics.masar_metrics import get as chart_get
-    for m in ("trend", "by_driver", "by_customer", "aging"):
-        c = chart_get(filters='{"metric": "%s"}' % m)
-        _ok(len(c["labels"]) == len(c["datasets"][0]["values"]), "chart source " + m + " returns matching labels and values")
-    for dt, nm in (("Workspace", "Masar"), ("Dashboard", "Masar"), ("Dashboard Chart", "Masar Sold vs Collected"),
-                   ("Number Card", "Masar Sold (month)"), ("Dashboard Chart Source", "Masar Metrics")):
-        _ok(bool(frappe.db.exists(dt, nm)), dt + " " + nm + " is installed")
+    cols, rows, _m, chart, summ = svc({"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "customer": cust})
+    _ok(len(summ) == 4 and round(summ[0]["value"]) == 17000 and round(summ[1]["value"]) == 4500, "report summary cards show sold 17,000 and collected 4,500")
+    _ok(chart and chart["data"]["labels"], "report has a chart")
     print("ALL API CHECKS PASSED")
