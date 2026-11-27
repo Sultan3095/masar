@@ -28,6 +28,8 @@ if seed.get("invoice"):
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1440, "height": 950})
+    pg.on("console", lambda m: print("CONSOLE", m.type, m.text[:160]) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: print("PAGEERROR", str(e)[:200]))
     pg.goto(base + "/login")
     pg.wait_for_selector("#login_email", timeout=90000)
     pg.fill("#login_email", "Administrator")
@@ -56,5 +58,15 @@ with sync_playwright() as p:
             print("OK", name)
         except Exception as e:
             print("FAILED", name, str(e)[:200])
+            try:
+                print("DIAG", name, pg.evaluate("""() => ({
+                    loaded: !!(frappe.ui.form.handlers && frappe.ui.form.handlers['Sales Invoice'] && Object.keys(frappe.ui.form.handlers['Sales Invoice']).length),
+                    refresh: !!(frappe.ui.form.handlers['Sales Invoice'] || {}).refresh,
+                    docstatus: cur_frm && cur_frm.doc && cur_frm.doc.docstatus,
+                    dashboard_html: cur_frm && cur_frm.dashboard ? cur_frm.dashboard.wrapper.html().slice(0, 300) : null,
+                    in_dom: document.body.innerText.includes('Masar trace'),
+                })"""))
+            except Exception as e2:
+                print("DIAG failed", str(e2)[:200])
             pg.screenshot(path=f"shots/{name}_FAILED.png")
     b.close()

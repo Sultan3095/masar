@@ -32,6 +32,7 @@ frappe.ui.form.on("Sales Invoice", {
 			}
 			h += "</div>";
 			frm.dashboard.add_section(h, __("Masar"));
+			frm.dashboard.show();
 		});
 	},
 });
