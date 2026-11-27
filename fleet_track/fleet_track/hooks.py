@@ -10,3 +10,5 @@ scheduler_events = {
 }
 
 after_install = "fleet_track.install.after_install"
+
+doctype_js = {"Sales Invoice": "public/js/sales_invoice.js"}

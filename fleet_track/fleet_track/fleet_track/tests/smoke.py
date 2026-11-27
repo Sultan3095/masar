@@ -185,6 +185,9 @@ def run():
     _ok(c["status"] == "Unpaid" and round(c["collected"]) == 0, "untouched invoice is unpaid")
     for r in rows:
         _ok(abs(r["sold"] - r["deductions"] - r["collected"] - r["other"] - r["outstanding"]) < 0.01, "columns add up for " + r["invoice"])
+    tr = api.invoice_trace(frappe.db.get_value("Sales Invoice", {"customer": cust, "base_grand_total": 10000}))
+    _ok(len(tr["payments"]) == 1 and round(tr["payments"][0]["allocated_amount"]) == 4500, "invoice_trace lists the 4,500 payment")
+    _ok(tr["deliveries"] == [] and tr["drivers"] == [], "invoice_trace handles an invoice with no delivery note")
     cols, rows, _m = svc({**base, "group_by": "Customer"})
     t = rows[0]
     _ok(round(t["sold"]) == 17000 and round(t["collected"]) == 4500, "customer totals sold 17,000 and collected 4,500")

@@ -53,6 +53,14 @@ def execute(filters=None):
         f, as_dict=True,
     )
     for r in rows:
+        dns = frappe.db.sql_list(
+            "SELECT DISTINCT delivery_note FROM `tabSales Invoice Item` WHERE parent = %s AND IFNULL(delivery_note, '') != ''", r["invoice"])
+        prf = frappe.get_all("Delivery Proof", filters={"delivery_note": ["in", dns]} if dns else {"name": ""},
+                             fields=["driver", "status", "cash_collected"])
+        r["delivery_notes"] = ", ".join(dns)
+        r["drivers"] = ", ".join(sorted({p["driver"] for p in prf}))
+        r["delivery_status"] = ", ".join(sorted({p["status"] for p in prf})) or ("No proof yet" if dns else "No delivery note")
+        r["driver_cash"] = sum((p["cash_collected"] or 0) for p in prf if p["status"] == "Delivered")
         r["other"] = r["sold"] - r["deductions"] - r["collected"] - r["outstanding"]
         r["status"] = _status(r["sold"], r["outstanding"])
 
@@ -98,6 +106,11 @@ def execute(filters=None):
     if not by_invoice:
         cols.append(cur_col("Unallocated Advances", "advances", 140))
     cols.append({"label": _("Status"), "fieldname": "status", "fieldtype": "Data", "width": 100})
+    if by_invoice:
+        cols += [{"label": _("Delivery Notes"), "fieldname": "delivery_notes", "fieldtype": "Data", "width": 160},
+                 {"label": _("Driver(s)"), "fieldname": "drivers", "fieldtype": "Data", "width": 130},
+                 {"label": _("Delivery Status"), "fieldname": "delivery_status", "fieldtype": "Data", "width": 120},
+                 cur_col("Cash Reported by Driver", "driver_cash", 150)]
     msg = None
     if by_invoice and adv_by_cust:
         msg = _("Unallocated advances not applied to any invoice: {0}").format(

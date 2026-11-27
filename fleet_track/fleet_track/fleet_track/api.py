@@ -176,3 +176,41 @@ def attach_proof(proof, kind, filename, content_b64):
                         "attached_to_field": kind, "is_private": 1}).insert(ignore_permissions=True)
     doc.db_set(kind, f.file_url)
     return {"file_url": f.file_url}
+
+
+@frappe.whitelist()
+def invoice_trace(invoice):
+    """Everything linked to one Sales Invoice: payments, credit notes, delivery notes,
+    delivery proofs and drivers. Needs read access to the invoice."""
+    frappe.has_permission("Sales Invoice", "read", doc=invoice, throw=True)
+    si = frappe.db.get_value(
+        "Sales Invoice", invoice,
+        ["name", "customer", "customer_name", "posting_date", "due_date", "base_grand_total",
+         "outstanding_amount", "status", "currency", "conversion_rate"], as_dict=True)
+    if not si:
+        frappe.throw(_("Invoice not found"))
+    payments = frappe.db.sql(
+        """SELECT pe.name, pe.posting_date, pe.mode_of_payment, pe.reference_no, per.allocated_amount
+           FROM `tabPayment Entry Reference` per JOIN `tabPayment Entry` pe ON pe.name = per.parent
+           WHERE per.reference_doctype = 'Sales Invoice' AND per.reference_name = %s
+             AND pe.docstatus = 1 AND pe.payment_type = 'Receive' ORDER BY pe.posting_date""",
+        invoice, as_dict=True)
+    credit_notes = frappe.get_all(
+        "Sales Invoice", filters={"return_against": invoice, "docstatus": 1, "is_return": 1},
+        fields=["name", "posting_date", "base_grand_total"])
+    dns = frappe.db.sql_list(
+        "SELECT DISTINCT delivery_note FROM `tabSales Invoice Item` WHERE parent = %s AND IFNULL(delivery_note, '') != ''",
+        invoice)
+    deliveries = []
+    for dn in dns:
+        proofs = frappe.get_all(
+            "Delivery Proof", filters={"delivery_note": dn},
+            fields=["name", "driver", "status", "creation", "failure_reason", "latitude", "longitude",
+                    "cash_collected", "signature", "photo", "payment_entry"], order_by="creation asc")
+        for p in proofs:
+            p["driver_name"] = frappe.db.get_value("Driver", p["driver"], "full_name")
+        deliveries.append({"delivery_note": dn, "proofs": proofs})
+    drivers = sorted({p["driver"] for d in deliveries for p in d["proofs"]})
+    cash = sum((p["cash_collected"] or 0) for d in deliveries for p in d["proofs"] if p["status"] == "Delivered")
+    return {"invoice": si, "payments": payments, "credit_notes": credit_notes,
+            "deliveries": deliveries, "drivers": drivers, "driver_cash_reported": cash}
