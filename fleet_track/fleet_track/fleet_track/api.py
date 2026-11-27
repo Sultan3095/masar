@@ -75,9 +75,59 @@ def report_stop(delivery_note, status, latitude=None, longitude=None,
         "latitude": latitude, "longitude": longitude,
         "cash_collected": cash_collected, "signature": signature, "photo": photo,
     }).insert(ignore_permissions=True)
-    # Payment Entry creation is intentionally NOT automatic yet: accounts
-    # mapping (mode of payment, cash account) must be configured per company.
-    return {"proof": proof.name}
+    out = {"proof": proof.name}
+    if status == "Delivered" and (cash_collected or 0) > 0:
+        pe, warning = _cash_payment_draft(proof)
+        if pe:
+            proof.db_set("payment_entry", pe)
+            out["payment_entry"] = pe
+        if warning:
+            out["payment_warning"] = warning
+    return out
+
+
+def _cash_payment_draft(proof):
+    """Create a DRAFT Payment Entry for cash the driver collected. Never submits.
+    Uses the company's default Cash mode of payment and cash account; creates nothing if missing.
+    Returns (payment_entry_name or None, warning or None)."""
+    from erpnext.accounts.party import get_party_account
+
+    dn = frappe.db.get_value("Delivery Note", proof.delivery_note, ["customer", "company"], as_dict=True)
+    if not dn:
+        return None, "Delivery Note not found, no Payment Entry created"
+    company = dn.company
+    cash_account = frappe.db.get_value("Mode of Payment Account", {"parent": "Cash", "company": company}, "default_account") \
+        if frappe.db.exists("Mode of Payment", "Cash") else None
+    cash_account = cash_account or frappe.db.get_value("Company", company, "default_cash_account")
+    if not frappe.db.exists("Mode of Payment", "Cash") or not cash_account:
+        return None, "Company has no default Cash mode of payment/cash account: no Payment Entry created"
+    inv = frappe.db.sql(
+        """SELECT si.name, si.outstanding_amount, si.currency FROM `tabSales Invoice` si
+           WHERE si.docstatus = 1 AND si.is_return = 0 AND si.customer = %s AND EXISTS (
+             SELECT 1 FROM `tabSales Invoice Item` i WHERE i.parent = si.name AND i.delivery_note = %s)
+           ORDER BY si.posting_date DESC LIMIT 1""", (dn.customer, proof.delivery_note), as_dict=True)
+    inv = inv[0] if inv else None
+    company_cur = frappe.db.get_value("Company", company, "default_currency")
+    if inv and inv.currency != company_cur:
+        return None, "Invoice currency differs from company currency: no Payment Entry created"
+    amount = proof.cash_collected
+    drv = frappe.db.get_value("Driver", proof.driver, "full_name") or proof.driver
+    remarks = (f"Masar cash collection. Driver: {drv} ({proof.driver}). Delivery Note: {proof.delivery_note}. "
+               f"Delivery Proof: {proof.name}. Collected at: {proof.creation}.")
+    pe = frappe.get_doc({
+        "doctype": "Payment Entry", "payment_type": "Receive", "party_type": "Customer", "party": dn.customer,
+        "company": company, "mode_of_payment": "Cash", "posting_date": frappe.utils.today(),
+        "paid_from": get_party_account("Customer", dn.customer, company), "paid_to": cash_account,
+        "paid_amount": amount, "received_amount": amount,
+        "reference_no": proof.name, "reference_date": frappe.utils.today(), "remarks": remarks,
+    })
+    if inv:
+        alloc = min(amount, inv.outstanding_amount or 0)
+        if alloc > 0:
+            pe.append("references", {"reference_doctype": "Sales Invoice", "reference_name": inv.name,
+                                     "allocated_amount": alloc})
+    pe.insert(ignore_permissions=True)  # draft; the accountant reviews and submits
+    return pe.name, (None if inv else "No submitted invoice for this delivery yet: draft is an unallocated advance")
 
 
 @frappe.whitelist()
@@ -175,6 +225,9 @@ def attach_proof(proof, kind, filename, content_b64):
                         "attached_to_doctype": "Delivery Proof", "attached_to_name": proof,
                         "attached_to_field": kind, "is_private": 1}).insert(ignore_permissions=True)
     doc.db_set(kind, f.file_url)
+    if doc.payment_entry and frappe.db.get_value("Payment Entry", doc.payment_entry, "docstatus") == 0:
+        rem = frappe.db.get_value("Payment Entry", doc.payment_entry, "remarks") or ""
+        frappe.db.set_value("Payment Entry", doc.payment_entry, "remarks", f"{rem} {kind.capitalize()}: {f.file_url}")
     return {"file_url": f.file_url}
 
 
@@ -230,3 +283,18 @@ def sales_vs_collected(from_date, to_date, group_by="Customer", customer=None, d
     for k in ("sold", "collected", "deductions", "other", "outstanding"):
         out["total_" + k] = sum((r.get(k) or 0) for r in rows)
     return out
+
+
+@frappe.whitelist()
+def shift_close(from_date, to_date, driver=None):
+    """Per driver, per customer cash for the manager app (same data as the Driver Shift Close report)."""
+    frappe.only_for(("Fleet Manager", "Accounts Manager", "Accounts User", "System Manager"))
+    from fleet_track.fleet_track.report.driver_shift_close.driver_shift_close import get_data
+
+    rows = get_data(from_date, to_date, driver or None)
+    drivers = {}
+    for r in rows:
+        d = drivers.setdefault(r["driver"], {"driver": r["driver"], "driver_name": r["driver_name"], "total": 0, "customers": []})
+        d["total"] += r["cash"]
+        d["customers"].append(r)
+    return {"drivers": list(drivers.values()), "grand_total": sum(r["cash"] for r in rows)}

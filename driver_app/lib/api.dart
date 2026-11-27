@@ -100,4 +100,11 @@ class Api {
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     return jsonDecode(r.body)['message'] as Map<String, dynamic>;
   }
+
+  Future<Map<String, dynamic>> shiftClose(String from, String to) async {
+    final u = _u('shift_close').replace(queryParameters: {'from_date': from, 'to_date': to});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
 }

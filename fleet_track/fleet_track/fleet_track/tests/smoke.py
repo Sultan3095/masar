@@ -144,12 +144,36 @@ def run():
     frappe.set_user(email)
     r = api.report_stop(dn, "Arrived", latitude=30.05, longitude=31.25)
     _ok(bool(r.get("proof")), "report_stop Arrived creates a proof")
+    frappe.set_user("Administrator")
+    company = frappe.db.get_value("Company", {}, "name")
+    # A fresh site has no Cash mode of payment: the proof must still save, with a warning and no Payment Entry.
+    cash_acc = frappe.db.get_value("Company", company, "default_cash_account") or \
+        frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name")
+    if frappe.db.exists("Mode of Payment", "Cash"):
+        frappe.delete_doc("Mode of Payment", "Cash", force=1)
+    frappe.set_user(email)
+    r0 = api.report_stop(dn, "Delivered", cash_collected=50)
+    _ok(bool(r0.get("proof")) and not r0.get("payment_entry") and r0.get("payment_warning"),
+        "missing Cash mode of payment: proof saved, no Payment Entry, warning returned")
+    frappe.set_user("Administrator")
+    if cash_acc:
+        frappe.db.set_value("Company", company, "default_cash_account", cash_acc)
+    frappe.get_doc({"doctype": "Mode of Payment", "mode_of_payment": "Cash", "type": "Cash",
+                    "accounts": [{"company": company, "default_account": cash_acc}]}).insert(ignore_permissions=True)
+    frappe.set_user(email)
     r = api.report_stop(dn, "Delivered", latitude=30.05, longitude=31.25, cash_collected=100)
     proof = r["proof"]
+    pe = r.get("payment_entry")
+    _ok(bool(pe) and frappe.db.get_value("Payment Entry", pe, "docstatus") == 0, "cash creates a DRAFT Payment Entry (not submitted)")
+    _ok(frappe.db.get_value("Delivery Proof", proof, "payment_entry") == pe, "proof links the Payment Entry")
+    rem = frappe.db.get_value("Payment Entry", pe, "remarks") or ""
+    _ok(dn in rem and proof in rem and frappe.db.get_value("Payment Entry", pe, "paid_amount") == 100,
+        "draft Payment Entry carries delivery note, proof and amount")
     _ok(frappe.db.get_value("Delivery Proof", proof, "status") == "Delivered", "report_stop Delivered saved")
     png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==")
     a = api.attach_proof(proof, "photo", "p.png", png)
     _ok(bool(a.get("file_url")), "attach_proof stores a photo")
+    _ok(a["file_url"] in (frappe.db.get_value("Payment Entry", pe, "remarks") or ""), "photo link added to the draft Payment Entry")
     _ok(frappe.db.get_value("Delivery Proof", proof, "photo") == a["file_url"], "proof links the photo")
     api.attach_proof(proof, "signature", "s.png", png)
     try:
@@ -161,6 +185,13 @@ def run():
     _ok(frappe.db.get_value("Delivery Proof", r["proof"], "failure_reason") == "Customer absent", "report_stop Failed saved reason")
 
     frappe.set_user("Administrator")
+    sc = api.shift_close(frappe.utils.today(), frappe.utils.today())
+    _ok(round(sc["grand_total"]) == 100 + 50, "shift_close totals the delivered cash (100 + 50)")
+    d0 = sc["drivers"][0]
+    _ok(d0["customers"][0]["customer"] == "Masar Test Customer" and pe in d0["customers"][0]["payment_entries"],
+        "shift_close breaks down by customer and lists the draft Payment Entry")
+    _ok("Draft" in d0["customers"][0]["entry_status"] and "without Payment Entry" in d0["customers"][0]["entry_status"],
+        "shift_close shows draft status and the proof that has no Payment Entry")
     live = api.live_positions()
     _ok(any(x["driver"] == drv for x in live), "live_positions includes the driver")
     _ok(all("state" in x for x in live), "live_positions computes a state")

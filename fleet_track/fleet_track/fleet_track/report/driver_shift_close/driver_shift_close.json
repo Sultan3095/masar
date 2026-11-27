@@ -1,0 +1,6 @@
+{
+ "doctype": "Report", "name": "Driver Shift Close", "report_name": "Driver Shift Close",
+ "ref_doctype": "Delivery Proof", "report_type": "Script Report", "is_standard": "Yes",
+ "module": "Fleet Track", "add_total_row": 1,
+ "roles": [{"role": "Accounts Manager"}, {"role": "Accounts User"}, {"role": "Fleet Manager"}, {"role": "System Manager"}]
+}
