@@ -1,0 +1,37 @@
+name: Reports screenshots (real APK on emulator, demo data)
+on: [workflow_dispatch]
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter create --org com.fleettrack --project-name fleet_driver --platforms android tmpapp
+      - run: |
+          rm -rf tmpapp/test tmpapp/analysis_options.yaml; cp -r driver_app/lib tmpapp/ && cp driver_app/pubspec.yaml tmpapp/pubspec.yaml
+          cp driver_app/setup_platforms.sh tmpapp/
+          cd tmpapp && ./setup_platforms.sh && flutter pub get && flutter build apk --debug --dart-define=DEMO=true --dart-define=SCENE=reports
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          heap-size: 512M
+          script: bash demo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masar-reports-shots
+          path: |
+            demo.mp4
+            stills
+            t_launch.txt
+            logcat.txt

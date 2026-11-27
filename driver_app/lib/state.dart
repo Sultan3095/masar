@@ -77,6 +77,8 @@ class AppState extends ChangeNotifier {
   final cmd = ValueNotifier<String>('');
   final caption = ValueNotifier<String>('');
   final mgrTab = ValueNotifier<int>(0);
+  final repMode = ValueNotifier<int>(0); // 0 dashboard, 1 sales vs collected, 2 shift close (demo scene only)
+  final repScroll = ValueNotifier<double>(0);
   List<Drv> drivers = [];
   Timer? _tick;
   double collected = 0;

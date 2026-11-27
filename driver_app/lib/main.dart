@@ -10,7 +10,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await S.api.load();
   runApp(const App());
-  if (kDemo) runDemo();
+  if (kDemo) { if (kScene == 'reports') { runReportsScene(); } else { runDemo(); } }
 }
 
 class App extends StatefulWidget {

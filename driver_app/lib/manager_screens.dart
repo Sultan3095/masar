@@ -182,8 +182,17 @@ class _ReportsState extends State<_Reports> {
   String? error;
   Map<String, dynamic>? data;
 
+  final sc = ScrollController();
+  void _mode() {
+    final m = S.repMode.value;
+    setState(() { dashMode = m == 0; shift = m == 2; });
+    if (m != 0) load();
+  }
+  void _scroll() { if (sc.hasClients) sc.animateTo(S.repScroll.value, duration: const Duration(milliseconds: 900), curve: Curves.easeInOut); }
   @override
-  void initState() { super.initState(); load(); }
+  void initState() { super.initState(); S.repMode.addListener(_mode); S.repScroll.addListener(_scroll); load(); }
+  @override
+  void dispose() { S.repMode.removeListener(_mode); S.repScroll.removeListener(_scroll); sc.dispose(); super.dispose(); }
 
   Future<void> load() async {
     setState(() { loading = true; error = null; });
@@ -225,9 +234,9 @@ class _ReportsState extends State<_Reports> {
 
   @override
   Widget build(BuildContext c) {
-    if (dashMode) return ListView(padding: const EdgeInsets.all(18), children: [_modes(), const SizedBox(height: 14), const _DashView()]);
+    if (dashMode) return ListView(controller: sc, padding: const EdgeInsets.all(18), children: [_modes(), const SizedBox(height: 14), const _DashView()]);
     final rows = (data?['rows'] as List<dynamic>?) ?? [];
-    return ListView(padding: const EdgeInsets.all(18), children: [
+    return ListView(controller: sc, padding: const EdgeInsets.all(18), children: [
       _modes(),
       const SizedBox(height: 10),
       Wrap(spacing: 14, runSpacing: 6, children: [

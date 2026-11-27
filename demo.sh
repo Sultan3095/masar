@@ -15,7 +15,7 @@ sleep 2
 adb shell date +%s.%N > t_launch.txt
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
 mkdir -p stills
-for i in $(seq 1 40); do
+for i in $(seq 1 ${SHOTS:-40}); do
   sleep 3.5
   adb exec-out screencap -p > stills/s_$(printf %02d $i).png
 done

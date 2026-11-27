@@ -5,6 +5,7 @@ import 'driver_screens.dart';
 import 'theme.dart';
 
 final navKey = GlobalKey<NavigatorState>();
+const String kScene = String.fromEnvironment('SCENE');
 
 Future<void> _w(double s) => Future.delayed(Duration(milliseconds: (s * 1000).round()));
 void _cap(String ar, String en) => S.caption.value = S.lang == 'ar' ? ar : en;
@@ -74,5 +75,35 @@ Future<void> runDemo() async {
   S.toggleLang();
   S.loadDrivers();
   await _w(4);
+  S.caption.value = '';
+}
+
+/// Demo scene that only shows the manager Reports tab (dashboard, sales vs collected, shift close).
+Future<void> runReportsScene() async {
+  await _w(3);
+  S.role = 'manager';
+  S.loadDrivers();
+  S.mgrTab.value = 3;
+  navKey.currentState!.pushAndRemoveUntil(softRoute(const ManagerHome()), (_) => false);
+  _cap('لوحة المؤشرات: مبيعات، تحصيل، متبقي', 'Dashboard: sold, collected, outstanding');
+  await _w(7);
+  S.repScroll.value = 520;
+  await _w(5);
+  S.repScroll.value = 1100;
+  await _w(5);
+  S.repScroll.value = 0;
+  await _w(2);
+  _cap('المبيعات مقابل التحصيل لكل عميل', 'Sales vs collected per customer');
+  S.repMode.value = 1;
+  await _w(5);
+  _cap('إقفال الوردية لكل سائق وعميل', 'Shift close per driver and customer');
+  S.repMode.value = 2;
+  await _w(5);
+  S.repMode.value = 0;
+  S.toggleLang();
+  _cap('نفس الشاشة بالإنجليزي', 'Same screen in English');
+  await _w(6);
+  S.repScroll.value = 520;
+  await _w(5);
   S.caption.value = '';
 }
