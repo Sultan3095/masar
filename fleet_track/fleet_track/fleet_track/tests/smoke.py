@@ -188,6 +188,9 @@ def run():
     tr = api.invoice_trace(frappe.db.get_value("Sales Invoice", {"customer": cust, "base_grand_total": 10000}))
     _ok(len(tr["payments"]) == 1 and round(tr["payments"][0]["allocated_amount"]) == 4500, "invoice_trace lists the 4,500 payment")
     _ok(tr["deliveries"] == [] and tr["drivers"] == [], "invoice_trace handles an invoice with no delivery note")
+    ep = api.sales_vs_collected("2020-01-01", "2030-12-31", "Invoice", customer=cust)
+    _ok(round(ep["total_sold"]) == 17000 and round(ep["total_collected"]) == 4500 and len(ep["rows"]) == 3,
+        "sales_vs_collected endpoint totals match the report")
     cols, rows, _m = svc({**base, "group_by": "Customer"})
     t = rows[0]
     _ok(round(t["sold"]) == 17000 and round(t["collected"]) == 4500, "customer totals sold 17,000 and collected 4,500")

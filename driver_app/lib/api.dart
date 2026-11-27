@@ -86,4 +86,18 @@ class Api {
   Future<List<dynamic>> livePositions() async => (await _get('live_positions')) as List<dynamic>;
   Future<Map<String, dynamic>> kpis() async => (await _get('kpis')) as Map<String, dynamic>;
   Future<List<dynamic>> alerts() async => (await _get('alerts')) as List<dynamic>;
+
+  Future<Map<String, dynamic>> salesVsCollected(String from, String to, String groupBy) async {
+    final u = _u('sales_vs_collected').replace(queryParameters: {'from_date': from, 'to_date': to, 'group_by': groupBy});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> invoiceTrace(String invoice) async {
+    final u = _u('invoice_trace').replace(queryParameters: {'invoice': invoice});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
 }

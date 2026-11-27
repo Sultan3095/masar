@@ -214,3 +214,19 @@ def invoice_trace(invoice):
     cash = sum((p["cash_collected"] or 0) for d in deliveries for p in d["proofs"] if p["status"] == "Delivered")
     return {"invoice": si, "payments": payments, "credit_notes": credit_notes,
             "deliveries": deliveries, "drivers": drivers, "driver_cash_reported": cash}
+
+
+@frappe.whitelist()
+def sales_vs_collected(from_date, to_date, group_by="Customer", customer=None, driver=None, company=None):
+    """Same numbers as the ERPNext "Sales vs Collected" report, for the manager app."""
+    frappe.only_for(("Fleet Manager", "Accounts Manager", "Accounts User", "System Manager"))
+    from fleet_track.fleet_track.report.sales_vs_collected.sales_vs_collected import execute
+
+    company = company or frappe.defaults.get_user_default("Company") or frappe.db.get_value("Company", {}, "name")
+    cols, rows, msg = execute({"company": company, "from_date": from_date, "to_date": to_date,
+                               "group_by": group_by, "customer": customer or None, "driver": driver or None})
+    out = {"company": company, "currency": frappe.db.get_value("Company", company, "default_currency"),
+           "rows": rows, "note": msg}
+    for k in ("sold", "collected", "deductions", "other", "outstanding"):
+        out["total_" + k] = sum((r.get(k) or 0) for r in rows)
+    return out

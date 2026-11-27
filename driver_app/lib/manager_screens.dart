@@ -24,7 +24,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   @override
   Widget build(BuildContext c) {
     final tab = S.mgrTab.value;
-    final pages = [const _Overview(), const _LiveMap(), const _Drivers()];
+    final pages = [const _Overview(), const _LiveMap(), const _Drivers(), const _Reports()];
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [Text(S.t('app'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10), if (kDemo) Chip2(S.t('sample'), C.amber)]),
@@ -39,6 +39,7 @@ class _ManagerHomeState extends State<ManagerHome> {
           NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: S.t('overview')),
           NavigationDestination(icon: const Icon(Icons.map_rounded), label: S.t('live_map')),
           NavigationDestination(icon: const Icon(Icons.groups_rounded), label: S.t('drivers')),
+          NavigationDestination(icon: const Icon(Icons.assessment_rounded), label: S.t('reports')),
         ],
       ),
     );
@@ -147,3 +148,166 @@ class _Drivers extends StatelessWidget {
           ),
       ]);
 }
+
+String _fmt(dynamic v) {
+  final n = ((v ?? 0) as num).toDouble();
+  final neg = n < 0;
+  final s = n.abs().toStringAsFixed(2);
+  final parts = s.split('.');
+  final b = StringBuffer();
+  for (var i = 0; i < parts[0].length; i++) {
+    if (i > 0 && (parts[0].length - i) % 3 == 0) b.write(',');
+    b.write(parts[0][i]);
+  }
+  return '${neg ? '-' : ''}$b.${parts[1]}';
+}
+
+String _iso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+class _Reports extends StatefulWidget {
+  const _Reports();
+  @override
+  State<_Reports> createState() => _ReportsState();
+}
+
+class _ReportsState extends State<_Reports> {
+  bool byInvoice = false;
+  bool monthOnly = true;
+  bool loading = true;
+  String? error;
+  Map<String, dynamic>? data;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      if (kDemo) {
+        data = _demoReport(byInvoice);
+      } else {
+        final now = DateTime.now();
+        final from = monthOnly ? DateTime(now.year, now.month, 1) : DateTime(now.year, now.month, now.day);
+        data = await S.api.salesVsCollected(_iso(from), _iso(now), byInvoice ? 'Invoice' : 'Customer');
+      }
+    } catch (e) {
+      error = '$e';
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Color _sc(String st) => st == 'Paid' ? C.green : (st == 'Unpaid' ? C.red : C.amber);
+  String _sl(String st) => S.t({'Paid': 'paid', 'Partly Paid': 'partly', 'Unpaid': 'unpaid'}[st] ?? st);
+
+  Widget _toggle(String a, String b, bool first, void Function(bool) on) => Row(children: [
+        ChoiceChip(label: Text(S.t(a)), selected: first, onSelected: (_) { on(true); load(); }),
+        const SizedBox(width: 8),
+        ChoiceChip(label: Text(S.t(b)), selected: !first, onSelected: (_) { on(false); load(); }),
+      ]);
+
+  Widget _kv(String k, dynamic v, {Color? color}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [Expanded(child: Text(k, style: const TextStyle(color: C.sub, fontSize: 13))), Text(_fmt(v), style: TextStyle(fontWeight: FontWeight.w700, color: color))]),
+      );
+
+  @override
+  Widget build(BuildContext c) {
+    final rows = (data?['rows'] as List<dynamic>?) ?? [];
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Wrap(spacing: 14, runSpacing: 6, children: [
+        _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
+        _toggle('this_month', 'today', monthOnly, (v) => monthOnly = v),
+      ]),
+      const SizedBox(height: 14),
+      if (loading) const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator())),
+      if (error != null) Panel(child: Text('${S.t('load_err')}: $error', style: const TextStyle(color: C.red))),
+      if (!loading && error == null && data != null) ...[
+        Panel(child: Column(children: [
+          _kv(S.t('sold'), data!['total_sold']),
+          _kv(S.t('collected_pe'), data!['total_collected'], color: C.green),
+          _kv(S.t('deductions'), data!['total_deductions']),
+          _kv(S.t('outstanding'), data!['total_outstanding'], color: C.amber),
+        ])),
+        if (data!['note'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${data!['note']}', style: const TextStyle(color: C.sub, fontSize: 12))),
+        const SizedBox(height: 10),
+        if (rows.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Center(child: Text(S.t('no_data')))),
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: byInvoice ? () => _openTrace('${r['invoice']}') : null,
+              child: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(byInvoice ? '${r['invoice']}' : '${r['customer_name'] ?? r['customer']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                  if ((r['status'] ?? '') != '') Chip2(_sl('${r['status']}'), _sc('${r['status']}')),
+                ]),
+                if (byInvoice) Text('${r['customer_name'] ?? r['customer']}', style: const TextStyle(color: C.sub, fontSize: 13)),
+                const SizedBox(height: 8),
+                _kv(S.t('sold'), r['sold']),
+                _kv(S.t('collected_pe'), r['collected'], color: C.green),
+                if (((r['deductions'] ?? 0) as num) != 0) _kv(S.t('deductions'), r['deductions']),
+                _kv(S.t('outstanding'), r['outstanding'], color: C.amber),
+                if (!byInvoice && ((r['advances'] ?? 0) as num) > 0) _kv(S.t('advances'), r['advances']),
+                if (byInvoice && '${r['drivers'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${S.t('driver')}: ${r['drivers']}  •  ${r['delivery_status'] ?? ''}', style: const TextStyle(color: C.sub, fontSize: 12))),
+              ])),
+            ),
+          ),
+      ],
+    ]);
+  }
+
+  Future<void> _openTrace(String inv) async {
+    Map<String, dynamic>? t;
+    String? err;
+    try {
+      t = kDemo ? _demoTrace(inv) : await S.api.invoiceTrace(inv);
+    } catch (e) {
+      err = '$e';
+    }
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context, isScrollControlled: true, backgroundColor: C.surface,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false, initialChildSize: 0.7, maxChildSize: 0.95,
+        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.all(20), children: [
+          Text(inv, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          if (err != null) Text('${S.t('load_err')}: $err', style: const TextStyle(color: C.red)),
+          if (t != null) ...[
+            const SizedBox(height: 12),
+            Text(S.t('payments'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            if ((t['payments'] as List).isEmpty) Text(S.t('no_data'), style: const TextStyle(color: C.sub)),
+            for (final p in (t['payments'] as List)) _kv('${p['name']}  ${p['posting_date']}', p['allocated_amount']),
+            for (final cn in (t['credit_notes'] as List)) _kv('${cn['name']}', cn['base_grand_total']),
+            const SizedBox(height: 12),
+            Text(S.t('deliveries_h'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            if ((t['deliveries'] as List).isEmpty) Text(S.t('no_data'), style: const TextStyle(color: C.sub)),
+            for (final d in (t['deliveries'] as List)) ...[
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text('${d['delivery_note']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+              for (final p in (d['proofs'] as List))
+                Text('${p['status']} • ${p['driver_name'] ?? p['driver']}${((p['cash_collected'] ?? 0) as num) > 0 ? ' • ${_fmt(p['cash_collected'])}' : ''}${(p['failure_reason'] ?? '') != '' ? ' • ${p['failure_reason']}' : ''}', style: const TextStyle(color: C.sub, fontSize: 13)),
+            ],
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+Map<String, dynamic> _demoReport(bool inv) => inv
+    ? {'total_sold': 17000, 'total_collected': 4500, 'total_deductions': 1000, 'total_outstanding': 11500, 'note': null, 'rows': [
+        {'invoice': 'SINV-0001', 'customer_name': 'Al-Nour Supermarket', 'sold': 10000, 'collected': 4500, 'deductions': 0, 'outstanding': 5500, 'status': 'Partly Paid', 'drivers': 'Ahmed', 'delivery_status': 'Delivered'},
+        {'invoice': 'SINV-0002', 'customer_name': 'Al-Amal Store', 'sold': 5000, 'collected': 0, 'deductions': 1000, 'outstanding': 4000, 'status': 'Partly Paid', 'drivers': 'Mohamed', 'delivery_status': 'Delivered'},
+        {'invoice': 'SINV-0003', 'customer_name': 'Al-Salam Grocery', 'sold': 2000, 'collected': 0, 'deductions': 0, 'outstanding': 2000, 'status': 'Unpaid', 'drivers': '', 'delivery_status': 'No proof yet'},
+      ]}
+    : {'total_sold': 17000, 'total_collected': 4500, 'total_deductions': 1000, 'total_outstanding': 11500, 'note': null, 'rows': [
+        {'customer': 'C1', 'customer_name': 'Al-Nour Supermarket', 'sold': 10000, 'collected': 4500, 'deductions': 0, 'outstanding': 5500, 'status': 'Partly Paid', 'advances': 0},
+        {'customer': 'C2', 'customer_name': 'Al-Amal Store', 'sold': 5000, 'collected': 0, 'deductions': 1000, 'outstanding': 4000, 'status': 'Partly Paid', 'advances': 700},
+        {'customer': 'C3', 'customer_name': 'Al-Salam Grocery', 'sold': 2000, 'collected': 0, 'deductions': 0, 'outstanding': 2000, 'status': 'Unpaid', 'advances': 0},
+      ]};
+
+Map<String, dynamic> _demoTrace(String inv) => {
+      'payments': inv == 'SINV-0001' ? [{'name': 'PE-0001', 'posting_date': '2026-11-20', 'allocated_amount': 4500}] : [],
+      'credit_notes': inv == 'SINV-0002' ? [{'name': 'SINV-RET-0001', 'base_grand_total': -1000}] : [],
+      'deliveries': [{'delivery_note': 'DN-0231', 'proofs': [{'status': 'Delivered', 'driver_name': 'Ahmed', 'cash_collected': 0}]}],
+    };
