@@ -52,7 +52,7 @@ def _make_delivery_note():
     _mk("Item Group", "item_group_name", "All Item Groups", is_group=1)
     _mk("Customer Group", "customer_group_name", "All Customer Groups", is_group=1)
     _mk("Territory", "territory_name", "All Territories", is_group=1)
-    _mk("Item Group", "item_group_name", "Masar Items", parent_item_group="Masar Items")
+    _mk("Item Group", "item_group_name", "Masar Items", parent_item_group="All Item Groups")
     _mk("Customer Group", "customer_group_name", "Masar Customers", parent_customer_group="All Customer Groups")
     _mk("Territory", "territory_name", "Masar Area", parent_territory="All Territories")
     cust = _mk("Customer", "customer_name", "Masar Test Customer",
