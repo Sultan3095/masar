@@ -40,6 +40,27 @@ def _make_driver():
     return email, drv
 
 
+def _mk(doctype, name_field, name, **kw):
+    if not frappe.db.exists(doctype, name):
+        frappe.get_doc({"doctype": doctype, name_field: name, **kw}).insert(ignore_permissions=True)
+    return name
+
+
+def _make_delivery_note():
+    company = frappe.db.get_value("Company", {}, "name")
+    _mk("UOM", "uom_name", "Nos")
+    _mk("Item Group", "item_group_name", "All Item Groups", is_group=1)
+    _mk("Customer Group", "customer_group_name", "All Customer Groups", is_group=1)
+    _mk("Territory", "territory_name", "All Territories", is_group=1)
+    cust = _mk("Customer", "customer_name", "Masar Test Customer",
+               customer_group="All Customer Groups", territory="All Territories")
+    item = _mk("Item", "item_code", "MASAR-TEST-ITEM", item_name="Masar test item",
+               item_group="All Item Groups", stock_uom="Nos", is_stock_item=0)
+    dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": company,
+                         "items": [{"item_code": item, "qty": 1, "rate": 100}]}).insert(ignore_permissions=True)
+    return dn.name
+
+
 def run():
     frappe.set_user("Administrator")
     email, drv = _make_driver()
@@ -67,6 +88,27 @@ def run():
         _ok(False, "report_stop requires a failure reason")
     except frappe.ValidationError:
         _ok(True, "report_stop requires a failure reason")
+
+    frappe.set_user("Administrator")
+    dn = _make_delivery_note()
+    frappe.set_user(email)
+    r = api.report_stop(dn, "Arrived", latitude=30.05, longitude=31.25)
+    _ok(bool(r.get("proof")), "report_stop Arrived creates a proof")
+    r = api.report_stop(dn, "Delivered", latitude=30.05, longitude=31.25, cash_collected=100)
+    proof = r["proof"]
+    _ok(frappe.db.get_value("Delivery Proof", proof, "status") == "Delivered", "report_stop Delivered saved")
+    png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==")
+    a = api.attach_proof(proof, "photo", "p.png", png)
+    _ok(bool(a.get("file_url")), "attach_proof stores a photo")
+    _ok(frappe.db.get_value("Delivery Proof", proof, "photo") == a["file_url"], "proof links the photo")
+    api.attach_proof(proof, "signature", "s.png", png)
+    try:
+        api.attach_proof(proof, "other", "x.png", png)
+        _ok(False, "attach_proof rejects invalid kind")
+    except frappe.ValidationError:
+        _ok(True, "attach_proof rejects invalid kind")
+    r = api.report_stop(dn, "Failed", failure_reason="Customer absent")
+    _ok(frappe.db.get_value("Delivery Proof", r["proof"], "failure_reason") == "Customer absent", "report_stop Failed saved reason")
 
     frappe.set_user("Administrator")
     live = api.live_positions()
