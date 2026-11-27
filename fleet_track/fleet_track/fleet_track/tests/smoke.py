@@ -74,6 +74,43 @@ def _make_delivery_note():
     return dn.name
 
 
+def _sales_scenario(company):
+    """Invoice 10,000 (4,500 paid), invoice 5,000 (1,000 credit note), invoice 2,000 unpaid, 700 advance."""
+    from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+    from erpnext.controllers.sales_and_purchase_return import make_return_doc
+
+    def invoice(amount):
+        d = frappe.get_doc({"doctype": "Sales Invoice", "customer": "Masar Test Customer", "company": company,
+                            "items": [{"item_code": "MASAR-TEST-ITEM", "qty": 1, "rate": amount}]})
+        d.insert(ignore_permissions=True)
+        d.submit()
+        return d
+
+    def pay(inv, amount):
+        pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount)
+        pe.reference_no = "T-" + inv.name
+        pe.reference_date = frappe.utils.today()
+        pe.insert(ignore_permissions=True)
+        pe.submit()
+        return pe
+
+    i1, i2, i3 = invoice(10000), invoice(5000), invoice(2000)
+    pay(i1, 4500)
+    ret = make_return_doc("Sales Invoice", i2.name)
+    ret.items[0].qty = -1
+    ret.items[0].rate = 1000
+    ret.insert(ignore_permissions=True)
+    ret.submit()
+    pe = frappe.get_doc({"doctype": "Payment Entry", "payment_type": "Receive", "party_type": "Customer",
+                         "party": "Masar Test Customer", "company": company, "paid_amount": 700, "received_amount": 700,
+                         "paid_to": frappe.db.get_value("Company", company, "default_cash_account") or
+                         frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name"),
+                         "paid_from": frappe.db.get_value("Company", company, "default_receivable_account"),
+                         "reference_no": "ADV-1", "reference_date": frappe.utils.today()})
+    pe.insert(ignore_permissions=True)
+    pe.submit()
+
+
 def run():
     frappe.set_user("Administrator")
     email, drv = _make_driver()
@@ -136,9 +173,24 @@ def run():
     from fleet_track.fleet_track.report.sales_vs_collected.sales_vs_collected import execute as svc
     from fleet_track.fleet_track.report.lease_liability_schedule.lease_liability_schedule import execute as lease
     company = frappe.db.get_value("Company", {}, "name")
-    for gb in ("Customer", "Invoice"):
-        cols, rows = svc({"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": gb, "driver": drv})
-        _ok(len(cols) >= 5 and isinstance(rows, list), "Sales vs Collected runs (" + gb + ")")
+    _sales_scenario(company)
+    cust = "Masar Test Customer"
+    base = {"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "customer": cust}
+    cols, rows, _m = svc({**base, "group_by": "Invoice"})
+    byamt = {round(r["sold"]): r for r in rows}
+    a, b, c = byamt[10000], byamt[5000], byamt[2000]
+    _ok(round(a["collected"]) == 4500 and round(a["outstanding"]) == 5500 and a["status"] == "Partly Paid",
+        "invoice 10,000 with 4,500 payment: collected 4,500, outstanding 5,500, partly paid")
+    _ok(round(b["deductions"]) == 1000 and round(b["outstanding"]) == 4000, "credit note shows as deduction, outstanding reduced")
+    _ok(c["status"] == "Unpaid" and round(c["collected"]) == 0, "untouched invoice is unpaid")
+    for r in rows:
+        _ok(abs(r["sold"] - r["deductions"] - r["collected"] - r["other"] - r["outstanding"]) < 0.01, "columns add up for " + r["invoice"])
+    cols, rows, _m = svc({**base, "group_by": "Customer"})
+    t = rows[0]
+    _ok(round(t["sold"]) == 17000 and round(t["collected"]) == 4500, "customer totals sold 17,000 and collected 4,500")
+    _ok(round(t["advances"]) == 700, "unallocated advance 700 is shown")
+    cols, rows, _m = svc({**base, "group_by": "Customer", "driver": drv})
+    _ok(isinstance(rows, list), "driver filter runs")
     cols, rows, msg = lease({"payment": 1000, "periods": 36, "payments_per_year": "12", "annual_rate": 12,
                              "start_date": "2026-01-01", "initial_direct_costs": 500, "incentives": 200})
     _ok(len(rows) == 36 and abs(rows[-1]["closing"]) < 0.01 and abs(rows[-1]["rou_nbv"]) < 0.01,
