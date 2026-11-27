@@ -28,14 +28,27 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1440, "height": 950})
     pg.goto(base + "/login")
+    pg.wait_for_selector("#login_email", timeout=90000)
     pg.fill("#login_email", "Administrator")
     pg.fill("#login_password", "admin")
-    pg.click(".btn-login")
-    pg.wait_for_url("**/app**", timeout=90000)
+    try:
+        pg.click(".btn-login", timeout=8000)
+    except Exception:
+        pg.keyboard.press("Enter")
+    try:
+        pg.wait_for_url("**/app**", timeout=90000)
+    except Exception:
+        pg.wait_for_selector(".page-head, .layout-main, .navbar", timeout=90000)
     pg.wait_for_timeout(3000)
     for name, url, wait in shots:
         try:
             pg.goto(base + url)
+            pg.wait_for_timeout(2000)
+            # the dashboard sections (the Masar trace on an invoice) start collapsed
+            pg.evaluate("""() => {
+                document.querySelectorAll('.form-dashboard, .form-dashboard-section, .collapse').forEach(
+                    (e) => e.classList.remove('hidden', 'collapsed', 'collapse'));
+            }""")
             pg.wait_for_selector(wait, timeout=60000)
             pg.wait_for_timeout(4000)
             pg.screenshot(path=f"shots/{name}.png")

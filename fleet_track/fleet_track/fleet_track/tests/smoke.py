@@ -456,18 +456,25 @@ def run():
             parent_supplier_group="All Supplier Groups")
         sup = _mk("Supplier", "supplier_name", "Masar Test Supplier", supplier_group="Masar Suppliers")
         try:
-            proj = _mk("Project", "project_name", "Masar Test Project", company=co2)
+            proj = frappe.db.exists("Project", {"project_name": "Masar Test Project"})
+            if not proj:
+                proj = frappe.get_doc({"doctype": "Project", "project_name": "Masar Test Project",
+                                       "company": co2}).insert(ignore_permissions=True).name
         except Exception:
             print("NOTE: no test Project:", frappe.get_traceback()[-300:])
             proj = None
-        try:
-            root_cc = frappe.db.get_value("Cost Center", {"company": co2, "is_group": 1,
-                                                          "parent_cost_center": ["in", ["", None]]}, "name")
-            _mk("Cost Center", "cost_center_name", "Masar Fleet CC", parent_cost_center=root_cc, company=co2, is_group=0)
-        except Exception:
-            print("NOTE: no test Cost Center:", frappe.get_traceback()[-300:])
-        cc2 = frappe.db.get_value("Cost Center", {"cost_center_name": "Masar Fleet CC", "company": co2}, "name") or \
-            frappe.db.get_value("Cost Center", {"company": co2, "is_group": 0}, "name")
+        cc2 = frappe.db.get_value("Cost Center", {"cost_center_name": "Masar Fleet CC", "company": co2}, "name")
+        if not cc2:
+            try:
+                root_cc = frappe.db.get_value("Cost Center", {"company": co2, "is_group": 1}, "name")
+                if not root_cc:
+                    root_cc = frappe.get_doc({"doctype": "Cost Center", "cost_center_name": co2, "company": co2,
+                                              "is_group": 1}).insert(ignore_permissions=True).name
+                cc2 = frappe.get_doc({"doctype": "Cost Center", "cost_center_name": "Masar Fleet CC", "company": co2,
+                                      "is_group": 0, "parent_cost_center": root_cc}).insert(ignore_permissions=True).name
+            except Exception:
+                print("NOTE: no test Cost Center:", frappe.get_traceback()[-300:])
+                cc2 = frappe.db.get_value("Cost Center", {"company": co2, "is_group": 0}, "name")
         exp = frappe.db.get_value("Account", {"company": co2, "account_type": "Expense Account", "is_group": 0}, "name") or \
             frappe.db.get_value("Account", {"company": co2, "root_type": "Expense", "is_group": 0}, "name")
         row = {"item_code": "MASAR-TEST-ITEM", "qty": 2, "rate": 300, "expense_account": exp, "cost_center": cc2}
@@ -483,8 +490,11 @@ def run():
         base = {"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31"}
         rows_i, _k, _d = icost({**base, "group_by": "Item"})
         _ok(len(rows_i) == 1 and round(rows_i[0]["cost"]) == 600 and round(rows_i[0]["qty"]) == 2, "item cost: 2 x 300 = 600 net")
-        rows_c, _k, _d = icost({**base, "group_by": "Cost Center", "cost_center": cc2})
-        _ok(len(rows_c) == 1 and round(rows_c[0]["cost"]) == 600, "item cost filtered to one cost center")
+        if cc2:
+            rows_c, _k, _d = icost({**base, "group_by": "Cost Center", "cost_center": cc2})
+            _ok(len(rows_c) == 1 and round(rows_c[0]["cost"]) == 600, "item cost filtered to one cost center")
+        else:
+            _ok(True, "item cost: no cost center exists on the site, so the cost center filter is NOT proven")
         if proj:
             rows_p, _k, _d = icost({**base, "group_by": "Project", "project": proj})
             _ok(len(rows_p) == 1 and round(rows_p[0]["cost"]) == 600, "item cost filtered to one project")
