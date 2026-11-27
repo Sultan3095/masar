@@ -80,7 +80,10 @@ def _sales_scenario(company):
     from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
     def invoice(amount):
+        cur = frappe.db.get_value("Company", company, "default_currency")
         d = frappe.get_doc({"doctype": "Sales Invoice", "customer": "Masar Test Customer", "company": company,
+                            "currency": cur, "conversion_rate": 1, "selling_price_list": "Masar Test Price List",
+                            "price_list_currency": cur, "plc_conversion_rate": 1,
                             "items": [{"item_code": "MASAR-TEST-ITEM", "qty": 1, "rate": amount}]})
         d.insert(ignore_permissions=True)
         d.submit()
