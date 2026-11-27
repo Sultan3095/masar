@@ -31,10 +31,8 @@ frappe.ui.form.on("Sales Invoice", {
 				h += `${__("Deliveries")}: ${__("no delivery note linked")}<br>`;
 			}
 			h += "</div>";
-			frm.dashboard.add_section(h, __("Masar"));
-			// the dashboard strip stays collapsed unless it is told it has content
-			if (frm.dashboard.show) frm.dashboard.show();
-			if (frm.dashboard.toggle_visibility) frm.dashboard.toggle_visibility(true);
-		});
+			// the dashboard strip is cleared when the form finishes loading, so the trace goes in the form message area
+			frm.layout.show_message(h);
+		}).catch((err) => console.error("Masar trace failed", err));
 	},
 });
