@@ -114,6 +114,49 @@ def _sales_scenario(company):
     pe.submit()
 
 
+def _multi_currency_test(company, email, drv):
+    """USD invoice on a USD receivable account, company currency EGP: driver cash must become a correct draft."""
+    from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
+
+    frappe.set_user("Administrator")
+    cur = frappe.db.get_value("Company", company, "default_currency")
+    if not frappe.db.exists("Currency", "USD"):
+        frappe.get_doc({"doctype": "Currency", "currency_name": "USD", "enabled": 1}).insert(ignore_permissions=True)
+    frappe.db.set_value("Currency", "USD", "enabled", 1)
+    frappe.get_doc({"doctype": "Currency Exchange", "date": frappe.utils.today(), "from_currency": "USD",
+                    "to_currency": cur, "exchange_rate": 50, "for_selling": 1, "for_buying": 1}).insert(ignore_permissions=True)
+    rec = frappe.db.get_value("Company", company, "default_receivable_account")
+    usd_acc = _mk("Account", "account_name", "Debtors USD", parent_account=frappe.db.get_value("Account", rec, "parent_account"),
+                  company=company, account_type="Receivable", account_currency="USD", root_type="Asset")
+    usd_acc = frappe.db.get_value("Account", {"account_name": "Debtors USD", "company": company}, "name")
+    cust = "Masar USD Customer"
+    if not frappe.db.exists("Customer", cust):
+        frappe.get_doc({"doctype": "Customer", "customer_name": cust, "customer_group": "Masar Customers",
+                        "territory": "Masar Area", "default_currency": "USD",
+                        "accounts": [{"company": company, "account": usd_acc}]}).insert(ignore_permissions=True)
+    if not frappe.db.exists("Price List", "Masar Test USD Price List"):
+        frappe.get_doc({"doctype": "Price List", "price_list_name": "Masar Test USD Price List", "currency": "USD",
+                        "selling": 1, "enabled": 1}).insert(ignore_permissions=True)
+    dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": company, "currency": "USD",
+                         "conversion_rate": 50, "selling_price_list": "Masar Test USD Price List",
+                         "price_list_currency": "USD", "plc_conversion_rate": 1,
+                         "items": [{"item_code": "MASAR-TEST-ITEM", "qty": 1, "rate": 100}]}).insert(ignore_permissions=True)
+    dn.submit()
+    si = make_sales_invoice(dn.name)
+    si.insert(ignore_permissions=True)
+    si.submit()
+    _ok(si.currency == "USD" and round(si.outstanding_amount) == 100, "USD invoice 100 created on a USD receivable account")
+    frappe.set_user(email)
+    r = api.report_stop(dn.name, "Delivered", cash_collected=40)
+    pe = frappe.get_doc("Payment Entry", r["payment_entry"])
+    _ok(pe.docstatus == 0, "USD cash creates a draft, not submitted")
+    _ok(pe.paid_from_account_currency == "USD" and round(pe.paid_amount, 2) == 40, "draft is 40 USD from the customer's USD account")
+    _ok(round(pe.source_exchange_rate, 2) == 50 and round(pe.received_amount, 2) == 2000, "draft converts at 50: received 2,000 in company currency")
+    _ok(len(pe.references) == 1 and pe.references[0].reference_name == si.name and round(pe.references[0].allocated_amount, 2) == 40,
+        "draft references the USD invoice for 40")
+    frappe.set_user("Administrator")
+
+
 def run():
     frappe.set_user("Administrator")
     email, drv = _make_driver()
@@ -268,4 +311,5 @@ def run():
     cols, rows, _m, chart, summ = svc({"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "customer": cust})
     _ok(len(summ) == 4 and round(summ[0]["value"]) == 17000 and round(summ[1]["value"]) == 4500, "report summary cards show sold 17,000 and collected 4,500")
     _ok(chart and chart["data"]["labels"], "report has a chart")
+    _multi_currency_test(company, email, drv)
     print("ALL API CHECKS PASSED")
