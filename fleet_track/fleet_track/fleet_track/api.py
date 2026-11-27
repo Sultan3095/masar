@@ -155,6 +155,8 @@ def _cash_payment_draft(proof):
     pe.reference_date = frappe.utils.today()
     pe.remarks = remarks
     pe.insert(ignore_permissions=True)  # draft; the accountant reviews and submits
+    # ERPNext rewrites remarks while validating; keep the trace (driver, delivery note, proof) on the draft
+    pe.db_set("remarks", remarks, update_modified=False)
     return pe.name, warning
 
 
