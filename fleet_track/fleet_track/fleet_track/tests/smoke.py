@@ -133,6 +133,17 @@ def run():
     _ok(k["drivers_total"] >= 1 and "cash_collected" in k, "kpis returns numbers")
     _ok(isinstance(api.alerts(), list), "alerts returns a list")
     _ok(frappe.db.exists("Page", "masar-live-map") is not None, "live map page is installed")
+    from fleet_track.fleet_track.report.sales_vs_collected.sales_vs_collected import execute as svc
+    from fleet_track.fleet_track.report.lease_liability_schedule.lease_liability_schedule import execute as lease
+    company = frappe.db.get_value("Company", {}, "name")
+    for gb in ("Customer", "Invoice"):
+        cols, rows = svc({"company": company, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": gb, "driver": drv})
+        _ok(len(cols) >= 5 and isinstance(rows, list), "Sales vs Collected runs (" + gb + ")")
+    cols, rows, msg = lease({"payment": 1000, "periods": 36, "payments_per_year": "12", "annual_rate": 12,
+                             "start_date": "2026-01-01", "initial_direct_costs": 500, "incentives": 200})
+    _ok(len(rows) == 36 and abs(rows[-1]["closing"]) < 0.01 and abs(rows[-1]["rou_nbv"]) < 0.01,
+        "lease schedule ends at zero liability and zero ROU")
+    _ok(abs(rows[0]["opening"] - 30107.51) < 0.01, "lease initial liability matches annuity formula")
     api.archive_old_logs()
     _ok(True, "archive_old_logs runs")
     print("ALL API CHECKS PASSED")
