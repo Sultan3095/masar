@@ -157,8 +157,16 @@ def _multi_currency_test(company, email, drv):
     frappe.set_user("Administrator")
 
 
+def _ensure_party_types():
+    # a fresh CI site never ran the setup wizard, which normally creates these
+    for pt, typ in (("Customer", "Receivable"), ("Supplier", "Payable")):
+        if not frappe.db.exists("Party Type", pt):
+            frappe.get_doc({"doctype": "Party Type", "party_type": pt, "account_type": typ}).insert(ignore_permissions=True)
+
+
 def run():
     frappe.set_user("Administrator")
+    _ensure_party_types()
     email, drv = _make_driver()
     frappe.set_user(email)
 
