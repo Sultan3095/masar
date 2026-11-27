@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'api.dart';
+import 'charts.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -173,6 +174,7 @@ class _Reports extends StatefulWidget {
 class _ReportsState extends State<_Reports> {
   bool byInvoice = false;
   bool shift = false;
+  bool dashMode = true;
   String shiftGroup = 'Shift & Customer';
   int rangeDays = 1; // 1 = today, 7 = last 7 days, 0 = this month
   bool monthOnly = true;
@@ -215,12 +217,20 @@ class _ReportsState extends State<_Reports> {
         child: Row(children: [Expanded(child: Text(k, style: const TextStyle(color: C.sub, fontSize: 13))), Text(_fmt(v), style: TextStyle(fontWeight: FontWeight.w700, color: color))]),
       );
 
+  Widget _modes() => Wrap(spacing: 8, children: [
+        ChoiceChip(label: Text(S.t('dash')), selected: dashMode, onSelected: (_) => setState(() => dashMode = true)),
+        ChoiceChip(label: Text(S.t('rep_sales')), selected: !dashMode && !shift, onSelected: (_) { dashMode = false; shift = false; load(); }),
+        ChoiceChip(label: Text(S.t('rep_shift')), selected: !dashMode && shift, onSelected: (_) { dashMode = false; shift = true; load(); }),
+      ]);
+
   @override
   Widget build(BuildContext c) {
+    if (dashMode) return ListView(padding: const EdgeInsets.all(18), children: [_modes(), const SizedBox(height: 14), const _DashView()]);
     final rows = (data?['rows'] as List<dynamic>?) ?? [];
     return ListView(padding: const EdgeInsets.all(18), children: [
+      _modes(),
+      const SizedBox(height: 10),
       Wrap(spacing: 14, runSpacing: 6, children: [
-        _toggle('rep_sales', 'rep_shift', !shift, (v) => shift = !v),
         if (!shift) _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
         if (!shift) _toggle('this_month', 'rep_today', monthOnly, (v) => monthOnly = v),
         if (shift) Wrap(spacing: 8, children: [
@@ -363,4 +373,108 @@ Map<String, dynamic> _demoShift() => {
         {'shift': 'SHIFT-00001', 'shift_status': 'Closed', 'driver_name': 'Ahmed', 'customer_name': 'Al-Nour Supermarket', 'deliveries': 1, 'cash': 4500, 'payment_entries': 'ACC-PAY-0001', 'entry_status': 'Draft'},
         {'shift': 'SHIFT-00002', 'shift_status': 'Closed', 'driver_name': 'Mohamed', 'customer_name': 'Al-Amal Store', 'deliveries': 1, 'cash': 2800, 'payment_entries': 'ACC-PAY-0002', 'entry_status': 'Submitted'},
       ],
+    };
+
+class _DashView extends StatefulWidget {
+  const _DashView();
+  @override
+  State<_DashView> createState() => _DashViewState();
+}
+
+class _DashViewState extends State<_DashView> {
+  int range = 0; // 0 month, 7 days, 1 today
+  bool loading = true;
+  String? error;
+  Map<String, dynamic>? d;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      if (kDemo) {
+        d = _demoDash();
+      } else {
+        final now = DateTime.now();
+        final from = range == 0 ? DateTime(now.year, now.month, 1) : DateTime(now.year, now.month, now.day).subtract(Duration(days: range == 1 ? 0 : 6));
+        d = await S.api.dashboard(_iso(from), _iso(now));
+      }
+    } catch (e) {
+      error = '$e';
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  List<double> _l(dynamic v) => [for (final x in (v as List<dynamic>)) (x as num).toDouble()];
+  List<String> _s(dynamic v) => [for (final x in (v as List<dynamic>)) '$x'];
+
+  Widget _card(String title, Widget child) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          const SizedBox(height: 10),
+          child,
+        ])),
+      );
+
+  Widget _kpi(String label, String value, Color col) => Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: const TextStyle(color: C.sub, fontSize: 12)),
+          const SizedBox(height: 4),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: col))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext c) {
+    if (loading) return const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator()));
+    if (error != null) return Panel(child: Text('${S.t('load_err')}: $error', style: const TextStyle(color: C.red)));
+    final k = d!['kpis'] as Map<String, dynamic>;
+    final tr = d!['trend'] as Map<String, dynamic>;
+    final dr = d!['by_driver'] as Map<String, dynamic>;
+    final cu = d!['by_customer'] as Map<String, dynamic>;
+    final ag = d!['aging'] as Map<String, dynamic>;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, children: [
+        for (final r in const [[0, 'Month'], [7, '7 days'], [1, 'Today']])
+          ChoiceChip(label: Text('${r[1]}'), selected: range == r[0], onSelected: (_) { range = r[0] as int; load(); }),
+      ]),
+      const SizedBox(height: 12),
+      GridView.count(
+        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 2.1,
+        children: [
+          _kpi(S.t('sold'), _fmt(k['sold']), C.teal),
+          _kpi(S.t('collected_pe'), _fmt(k['collected']), C.green),
+          _kpi(S.t('outstanding'), _fmt(k['outstanding']), C.amber),
+          _kpi(S.t('k_pct'), '${((k['collected_pct'] ?? 0) as num).toStringAsFixed(0)}%', C.green),
+          _kpi(S.t('k_overdue'), _fmt(k['overdue']), C.red),
+          _kpi(S.t('k_draft'), _fmt(k['draft_cash']), C.amber),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _card(S.t('c_trend'), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Legend([S.t('sold'), S.t('collected_pe')], const [C.teal, C.green]),
+        const SizedBox(height: 8),
+        BarsChart(labels: _s(tr['labels']), series: [_l(tr['sold']), _l(tr['collected'])], colors: const [C.teal, C.green]),
+      ])),
+      _card(S.t('c_driver'), (dr['labels'] as List).isEmpty ? Text(S.t('no_data')) : HBars(labels: _s(dr['labels']), values: _l(dr['cash']), color: C.green)),
+      _card(S.t('c_customer'), (cu['labels'] as List).isEmpty ? Text(S.t('no_data')) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Legend([S.t('sold'), S.t('outstanding')], const [C.teal, C.amber]),
+        const SizedBox(height: 6),
+        HBars(labels: _s(cu['labels']), values: _l(cu['sold']), color: C.teal),
+        const SizedBox(height: 6),
+        HBars(labels: _s(cu['labels']), values: _l(cu['outstanding']), color: C.amber),
+      ])),
+      _card(S.t('c_aging'), BarsChart(labels: _s(ag['labels']), series: [_l(ag['outstanding'])], colors: const [C.red], height: 160)),
+    ]);
+  }
+}
+
+Map<String, dynamic> _demoDash() => {
+      'kpis': {'sold': 480000, 'collected': 312000, 'outstanding': 168000, 'collected_pct': 65, 'overdue': 54000, 'draft_cash': 18500},
+      'trend': {'labels': ['11-17', '11-18', '11-19', '11-20', '11-21', '11-22', '11-23'], 'sold': [52000, 61000, 48000, 70000, 66000, 58000, 74000], 'collected': [30000, 44000, 39000, 52000, 41000, 47000, 59000]},
+      'by_driver': {'labels': ['Ahmed', 'Mohamed', 'Khaled', 'Youssef'], 'cash': [48200, 39100, 27400, 18500]},
+      'by_customer': {'labels': ['Al-Nour', 'Al-Amal', 'Al-Salam', 'Al-Fajr'], 'sold': [120000, 95000, 70000, 41000], 'outstanding': [40000, 52000, 18000, 9000]},
+      'aging': {'labels': ['Not due', '1-30', '31-60', '61-90', '90+'], 'outstanding': [88000, 42000, 21000, 11000, 6000]},
     };

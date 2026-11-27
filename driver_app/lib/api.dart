@@ -117,4 +117,11 @@ class Api {
   Future<Map<String, dynamic>> shiftOpen() => _post('shift_open');
   Future<Map<String, dynamic>> shiftEnd() => _post('shift_end');
   Future<Map<String, dynamic>> myShift() async => (await _get('my_shift')) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> dashboard(String from, String to) async {
+    final u = _u('dashboard').replace(queryParameters: {'from_date': from, 'to_date': to});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 40));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as Map<String, dynamic>;
+  }
 }
