@@ -169,6 +169,7 @@ def _multi_currency_test(company, email, drv):
     si.insert(ignore_permissions=True)
     si.submit()
     _ok(si.currency == "USD" and round(si.outstanding_amount) == 100, "USD invoice 100 created on a USD receivable account")
+    _make_trip(drv, dn.name)
     frappe.set_user(email)
     r = api.report_stop(dn.name, "Delivered", cash_collected=40)
     pe = frappe.get_doc("Payment Entry", r["payment_entry"])
