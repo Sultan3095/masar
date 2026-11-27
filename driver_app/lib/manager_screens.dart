@@ -222,7 +222,7 @@ class _ReportsState extends State<_Reports> {
       Wrap(spacing: 14, runSpacing: 6, children: [
         _toggle('rep_sales', 'rep_shift', !shift, (v) => shift = !v),
         if (!shift) _toggle('by_customer', 'by_invoice', !byInvoice, (v) => byInvoice = !v),
-        if (!shift) _toggle('this_month', 'today', monthOnly, (v) => monthOnly = v),
+        if (!shift) _toggle('this_month', 'rep_today', monthOnly, (v) => monthOnly = v),
         if (shift) Wrap(spacing: 8, children: [
           for (final g in const ['Shift & Customer', 'Shift', 'Day', 'Driver', 'Customer'])
             ChoiceChip(label: Text(g), selected: shiftGroup == g, onSelected: (_) { shiftGroup = g; load(); }),
