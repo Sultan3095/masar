@@ -41,7 +41,9 @@ def execute(filters=None):
         f"""SELECT si.name AS invoice, si.customer, si.customer_name, si.posting_date, si.due_date,
               IFNULL(si.conversion_rate, 1) AS rate,
               si.base_grand_total AS sold,
-              si.outstanding_amount * IFNULL(si.conversion_rate, 1) AS outstanding,
+              (si.outstanding_amount + IFNULL((SELECT SUM(r2.outstanding_amount) FROM `tabSales Invoice` r2
+                 WHERE r2.return_against = si.name AND r2.docstatus = 1 AND r2.is_return = 1
+                   AND r2.update_outstanding_for_self = 1), 0)) * IFNULL(si.conversion_rate, 1) AS outstanding,
               IFNULL((SELECT SUM(per.allocated_amount) FROM `tabPayment Entry Reference` per
                  JOIN `tabPayment Entry` pe ON pe.name = per.parent
                  WHERE per.reference_doctype = 'Sales Invoice' AND per.reference_name = si.name

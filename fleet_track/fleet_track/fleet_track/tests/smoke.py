@@ -285,7 +285,7 @@ def run():
     a, b, c = byamt[10000], byamt[5000], byamt[2000]
     _ok(round(a["collected"]) == 4500 and round(a["outstanding"]) == 5500 and a["status"] == "Partly Paid",
         "invoice 10,000 with 4,500 payment: collected 4,500, outstanding 5,500, partly paid")
-    _ok(round(b["deductions"]) == 1000 and round(b["outstanding"]) == 4000, "credit note shows as deduction, outstanding reduced")
+    _ok(round(b["deductions"]) == 1000 and round(b["outstanding"]) == 4000, "credit note shows as deduction, outstanding reduced: %r" % ({k: b[k] for k in ("sold", "deductions", "collected", "outstanding", "other")},))
     _ok(c["status"] == "Unpaid" and round(c["collected"]) == 0, "untouched invoice is unpaid")
     for r in rows:
         _ok(abs(r["sold"] - r["deductions"] - r["collected"] - r["other"] - r["outstanding"]) < 0.01, "columns add up for " + r["invoice"])
