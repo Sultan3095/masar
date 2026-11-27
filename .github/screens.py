@@ -63,7 +63,8 @@ with sync_playwright() as p:
                     loaded: !!(frappe.ui.form.handlers && frappe.ui.form.handlers['Sales Invoice'] && Object.keys(frappe.ui.form.handlers['Sales Invoice']).length),
                     refresh: !!(frappe.ui.form.handlers['Sales Invoice'] || {}).refresh,
                     docstatus: cur_frm && cur_frm.doc && cur_frm.doc.docstatus,
-                    dashboard_html: cur_frm && cur_frm.dashboard ? cur_frm.dashboard.wrapper.html().slice(0, 300) : null,
+                    dashboard_parent: (cur_frm && cur_frm.dashboard && cur_frm.dashboard.parent) ? cur_frm.dashboard.parent.attr('class') + ' | ' + cur_frm.dashboard.parent.text().slice(0, 200) : null,
+                    has_toggle: !!(cur_frm && cur_frm.dashboard && cur_frm.dashboard.toggle_visibility),
                     in_dom: document.body.innerText.includes('Masar trace'),
                 })"""))
             except Exception as e2:

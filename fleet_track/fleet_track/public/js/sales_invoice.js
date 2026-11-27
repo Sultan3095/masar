@@ -32,7 +32,9 @@ frappe.ui.form.on("Sales Invoice", {
 			}
 			h += "</div>";
 			frm.dashboard.add_section(h, __("Masar"));
-			frm.dashboard.show();
+			// the dashboard strip stays collapsed unless it is told it has content
+			if (frm.dashboard.show) frm.dashboard.show();
+			if (frm.dashboard.toggle_visibility) frm.dashboard.toggle_visibility(true);
 		});
 	},
 });
