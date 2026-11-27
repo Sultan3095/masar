@@ -63,6 +63,26 @@ def _make_driver():
     return email, drv
 
 
+def _ensure_egp(company):
+    """Make the test site look like an Egyptian company: EGP everywhere.
+
+    A fresh site has no setup wizard, so the site currency stays at Frappe's default (INR) and report
+    table cells fall back to the rupee sign, while the EGP symbol from the currency fixture reads as a mix.
+    Set the site currency and a plain EGP symbol so the desk, the forms and the reports all agree.
+    """
+    if not frappe.db.exists("Currency", "EGP"):
+        frappe.get_doc({"doctype": "Currency", "currency_name": "EGP", "enabled": 1, "symbol": "EGP",
+                        "fraction": "Piastre", "fraction_units": 100, "number_format": "#,###.##",
+                        "smallest_currency_fraction_value": 0.01}).insert(ignore_permissions=True)
+    frappe.db.set_value("Currency", "EGP", {"symbol": "EGP", "symbol_on_right": 0, "enabled": 1,
+                                            "number_format": "#,###.##"})
+    if frappe.db.exists("Currency", "USD"):
+        frappe.db.set_value("Currency", "USD", {"symbol": "USD", "symbol_on_right": 0})
+    frappe.db.set_single_value("System Settings", "currency", "EGP")
+    frappe.db.set_default("currency", "EGP")
+    frappe.clear_cache()
+
+
 def _mk(doctype, name_field, name, **kw):
     if not frappe.db.exists(doctype, name):
         frappe.get_doc({"doctype": doctype, name_field: name, **kw}).insert(ignore_permissions=True)
@@ -192,6 +212,12 @@ def run():
     frappe.set_user("Administrator")
     _ensure_party_types()
     email, drv = _make_driver()
+    _ensure_egp(frappe.db.get_value("Company", {}, "name"))
+    from frappe.utils import fmt_money
+    _ok(frappe.db.get_value("Company", {}, "default_currency") == "EGP", "company currency is EGP")
+    _ok(frappe.db.get_single_value("System Settings", "currency") == "EGP", "site currency is EGP")
+    _ok(fmt_money(1234.5, currency="EGP") == "EGP 1,234.50",
+        "amounts format as EGP 1,234.50 (got %r)" % fmt_money(1234.5, currency="EGP"))
     frappe.set_user(email)
 
     _ok(api.my_trips() == [], "my_trips returns an empty list for a driver without trips")
