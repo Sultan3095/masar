@@ -232,7 +232,7 @@ def run():
     _ok(frappe.db.get_value("Delivery Proof", r_ns["proof"], "shift") in (None, ""), "proof after closing has no shift")
     rem = frappe.db.get_value("Payment Entry", pe, "remarks") or ""
     _ok(dn in rem and proof in rem and frappe.db.get_value("Payment Entry", pe, "paid_amount") == 100,
-        "draft Payment Entry carries delivery note, proof and amount")
+        "draft Payment Entry carries delivery note, proof and amount: remarks=%r paid=%r" % (rem, frappe.db.get_value("Payment Entry", pe, ["paid_amount", "received_amount", "reference_no"])))
     _ok(frappe.db.get_value("Delivery Proof", proof, "status") == "Delivered", "report_stop Delivered saved")
     png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==")
     a = api.attach_proof(proof, "photo", "p.png", png)
