@@ -325,3 +325,48 @@ def dashboard(from_date=None, to_date=None, company=None):
 
     return metrics.dashboard(from_date, to_date, company)
 
+
+
+def _shift_numbers(shift):
+    rows = frappe.get_all("Delivery Proof", filters={"shift": shift}, fields=["status", "cash_collected"])
+    return {
+        "cash_total": sum((r["cash_collected"] or 0) for r in rows if r["status"] == "Delivered"),
+        "delivered": len([r for r in rows if r["status"] == "Delivered"]),
+        "failed": len([r for r in rows if r["status"] == "Failed"]),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def shift_open():
+    """Driver starts a shift. One open shift per driver; opening again returns the existing one."""
+    drv = _driver_for_user()
+    cur = frappe.db.get_value("Driver Shift", {"driver": drv, "status": "Open"}, "name")
+    if cur:
+        return {"shift": cur, "already_open": True}
+    doc = frappe.get_doc({"doctype": "Driver Shift", "driver": drv, "status": "Open",
+                          "start_time": now_datetime()}).insert(ignore_permissions=True)
+    return {"shift": doc.name, "already_open": False}
+
+
+@frappe.whitelist(methods=["POST"])
+def shift_end():
+    """Driver closes the open shift. Totals are stored on the record from the proofs linked to it."""
+    drv = _driver_for_user()
+    cur = frappe.db.get_value("Driver Shift", {"driver": drv, "status": "Open"}, "name")
+    if not cur:
+        frappe.throw(_("No open shift"))
+    n = _shift_numbers(cur)
+    doc = frappe.get_doc("Driver Shift", cur)
+    doc.update({"status": "Closed", "end_time": now_datetime(), "cash_total": n["cash_total"],
+                "delivered": n["delivered"], "failed": n["failed"]})
+    doc.save(ignore_permissions=True)
+    return {"shift": doc.name, **n, "start_time": str(doc.start_time), "end_time": str(doc.end_time)}
+
+
+@frappe.whitelist()
+def my_shift():
+    drv = _driver_for_user()
+    cur = frappe.db.get_value("Driver Shift", {"driver": drv, "status": "Open"}, ["name", "start_time"], as_dict=True)
+    if not cur:
+        return {"open": False}
+    return {"open": True, "shift": cur.name, "start_time": str(cur.start_time), **_shift_numbers(cur.name)}
