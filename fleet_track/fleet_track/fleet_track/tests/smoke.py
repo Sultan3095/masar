@@ -28,6 +28,8 @@ def _make_driver():
             frappe.get_doc({"doctype": "Company", "company_name": "Masar Test", "abbr": "MT",
                             "default_currency": "EGP", "country": "Egypt"}).insert(ignore_permissions=True)
             company = "Masar Test"
+        if not frappe.db.exists("Gender", "Male"):
+            frappe.get_doc({"doctype": "Gender", "gender": "Male"}).insert(ignore_permissions=True)
         emp = frappe.get_doc({"doctype": "Employee", "first_name": "Driver", "gender": "Male",
                               "date_of_birth": "1990-01-01", "date_of_joining": "2020-01-01",
                               "company": company, "user_id": email, "status": "Active"}).insert(ignore_permissions=True).name
