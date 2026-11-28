@@ -65,7 +65,7 @@ def execute(filters=None):
              {"label": _("Customer Name"), "fieldname": "customer_name", "fieldtype": "Data", "width": 170}]
     if gb == "Customer":
         cols += [{"label": _("Late Invoices"), "fieldname": "invoices", "fieldtype": "Int", "width": 90}]
-    cols += [{"label": _("Oldest Due Date" if gb == "Customer" else "Due Date"), "fieldname": "due_date", "fieldtype": "Date", "width": 110},
+    cols += [{"label": (_("Oldest Due Date") if gb == "Customer" else _("Due Date")), "fieldname": "due_date", "fieldtype": "Date", "width": 110},
              {"label": _("Days Late"), "fieldname": "days_late", "fieldtype": "Int", "width": 80},
              {"label": _("Outstanding"), "fieldname": "outstanding", "fieldtype": "Currency", "options": cur, "width": 130}]
     for key, label, *_x in BUCKETS:
@@ -74,6 +74,6 @@ def execute(filters=None):
     chart = {"data": {"labels": [b[1] for b in BUCKETS], "datasets": [{"name": _("Overdue"), "values": [tot[b[0]] for b in BUCKETS]}]},
              "type": "bar", "colors": ["#e24c4c"]}
     summary = [{"label": _("Overdue total"), "value": tot["outstanding"], "datatype": "Currency", "currency": cur, "indicator": "Red"},
-               {"label": _("Late invoices" if gb == "Invoice" else "Customers with late invoices"), "value": len(rows), "datatype": "Int"}] + \
+               {"label": (_("Late invoices") if gb == "Invoice" else _("Customers with late invoices")), "value": len(rows), "datatype": "Int"}] + \
               [{"label": b[1] + " " + _("days"), "value": tot[b[0]], "datatype": "Currency", "currency": cur} for b in BUCKETS]
     return cols, rows, _("Company currency ({0}). Outstanding is after payments and credit notes.").format(cur), chart, summary

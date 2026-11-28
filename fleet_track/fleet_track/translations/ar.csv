@@ -1,0 +1,181 @@
+(none),(بدون)
+Account,الحساب
+Accounting Dimension,البُعد المحاسبي
+Accounting Dimension {0} is not set up on the documents this report reads,البُعد المحاسبي {0} غير مُعدّ على المستندات التي يقرأها هذا التقرير
+Accuracy (m),الدقة (م)
+Active drivers,السائقون النشطون
+Against,مقابل
+Annual Discount Rate % (IBR or implicit rate),معدل الخصم السنوي % (معدل الاقتراض الإضافي أو الضمني)
+Arrived,وصل
+As of,حتى تاريخ
+Balance,الرصيد
+Battery %,البطارية %
+COGS,تكلفة البضاعة المباعة
+Cash Collected,النقد المحصّل
+Cash collected,النقد المحصّل
+"Check the payment, number of payments and payments per year",راجع قيمة الدفعة وعدد الدفعات وعدد الدفعات في السنة
+Client Ref,مرجع التطبيق
+Closed,مغلقة
+Closing,الرصيد الختامي
+Closing ({0}),الرصيد الختامي ({0})
+Closing Liability,الالتزام الختامي
+Closing balance,الرصيد الختامي
+Collected,المحصّل
+Collected %,نسبة التحصيل %
+Commencement Date,تاريخ البدء
+Company,الشركة
+Company and As of date are required,"الشركة وتاريخ ""حتى"" مطلوبان"
+Company currency ({0}). COGS: quantity x valuation rate at sale; returns are negative.,عملة الشركة ({0}). تكلفة البضاعة المباعة: الكمية × سعر التقييم وقت البيع، والمرتجعات بالسالب.
+Company currency ({0}). Collected includes advances not yet applied to an invoice.,عملة الشركة ({0}). المحصّل يشمل الدفعات المقدمة التي لم تُسوَّ على فاتورة بعد.
+Company currency ({0}). From the General Ledger.,عملة الشركة ({0}). من دفتر الأستاذ العام.
+Company currency ({0}). Outstanding is after payments and credit notes.,عملة الشركة ({0}). المتبقي بعد خصم الدفعات والإشعارات الدائنة.
+Company currency ({0}). Purchase invoice net amounts; returns are negative.,عملة الشركة ({0}). صافي مبالغ فواتير الشراء، والمرتجعات بالسالب.
+Company currency ({0}). Taken from the General Ledger; cancelled entries are excluded.,عملة الشركة ({0}). من دفتر الأستاذ العام، والقيود الملغاة مستبعدة.
+"Company, From Date and To Date are required",الشركة وتاريخ البداية وتاريخ النهاية مطلوبة
+Cost,التكلفة
+Cost (net),التكلفة (صافي)
+Cost Basis,أساس التكلفة
+Cost Center,مركز التكلفة
+Credit,دائن
+Credit Notes,إشعارات دائنة
+Credit notes,إشعارات دائنة
+Credits,إجمالي الدائن
+Customer,العميل
+Customer Name,اسم العميل
+Customer Statement,كشف حساب عميل
+Customers,العملاء
+Customers and Suppliers,العملاء والموردين
+Customers with late invoices,عملاء لديهم فواتير متأخرة
+Date,التاريخ
+Day,اليوم
+Days Late,أيام التأخير
+Debit,مدين
+Debits,إجمالي المدين
+Delivered,تم التسليم
+Deliveries,التسليمات
+Delivery Note,إذن تسليم
+Delivery Notes,أذون التسليم
+Delivery Proof,إثبات التسليم
+Delivery Status,حالة التسليم
+Delivery Trip,رحلة التوصيل
+Dimension,البُعد
+Dimension Value,قيمة البُعد
+Disabled,معطّل
+Driver,السائق
+Driver Location Log,سجل موقع السائق
+Driver Name,اسم السائق
+Driver Shift,وردية السائق
+Driver Shift Close,إقفال وردية السائق
+Driver(s),السائقون
+Due Date,تاريخ الاستحقاق
+End,النهاية
+Entry Status,حالة القيد
+Failed,فشل
+Failure Reason,سبب الفشل
+Failure reason is required,سبب الفشل مطلوب
+File too large,الملف كبير جداً
+Fleet Manager,مدير الأسطول
+Fleet Track,تتبع الأسطول
+From Date,من تاريخ
+From Date and To Date are required,تاريخ البداية وتاريخ النهاية مطلوبان
+Group,المجموعة
+Group By,تجميع حسب
+Hide zero balances,إخفاء الأرصدة الصفرية
+Initial Direct Costs,التكاليف المباشرة الأولية
+Initial lease liability: {0}. Right-of-use asset at commencement: {1}. Straight-line depreciation over the lease term.,التزام الإيجار الأولي: {0}. أصل حق الاستخدام عند البدء: {1}. إهلاك بالقسط الثابت على مدة الإيجار.
+Interest Expense,مصروف الفائدة
+Invalid kind,نوع غير صالح
+Invalid status,حالة غير صالحة
+Invoice,الفاتورة
+Invoice not found,الفاتورة غير موجودة
+Invoiced,المفوتر
+Invoices,الفواتير
+Item,الصنف
+Item & Cost Center,الصنف ومركز التكلفة
+Item Cost Breakdown,تكلفة الأصناف
+Item Name,اسم الصنف
+Last Posting,آخر حركة
+Late Invoices,الفواتير المتأخرة
+Late by at least (days),متأخرة على الأقل (أيام)
+Late invoices,فواتير متأخرة
+Latitude,خط العرض
+Lease Incentives Received,حوافز الإيجار المستلمة
+Lease Liability Schedule,جدول التزام الإيجار
+Longitude,خط الطول
+Made by the app once per report so a retry never creates a second proof,ينشئه التطبيق مرة لكل تقرير حتى لا تُنشئ إعادة المحاولة إثباتاً ثانياً
+Masar,مسار
+Masar Live Map,خريطة مسار الحية
+Masar trace,تتبّع مسار
+Max 500 points per batch,الحد الأقصى 500 نقطة في الدفعة
+Mock Location Detected,تم رصد موقع وهمي
+Month,الشهر
+Monthly Revenue and Collection,الإيراد والتحصيل الشهري
+Name,الاسم
+Net Sales,صافي المبيعات
+Net Sales minus Collected,صافي المبيعات ناقص المحصّل
+Net sales,صافي المبيعات
+No Driver is linked to this user,لا يوجد سائق مرتبط بهذا المستخدم
+No open shift,لا توجد وردية مفتوحة
+Not your delivery,هذا التسليم ليس لك
+Number of Payments,عدد الدفعات
+Oldest Due Date,أقدم تاريخ استحقاق
+Open,مفتوحة
+Opening,رصيد أول المدة
+Opening Liability,الالتزام الافتتاحي
+Opening balance,الرصيد الافتتاحي
+Outstanding,المتبقي
+Overdue,متأخر
+Overdue Debts,الديون المتأخرة
+Overdue total,إجمالي المتأخر
+Parties,الحسابات
+Payment,دفعة
+Payment Entries,قيود الدفع
+Payment Entry,قيد دفع
+Payment Timing,توقيت الدفع
+Payment per Period,الدفعة لكل فترة
+Payments,الدفعات
+Payments per Year,الدفعات في السنة
+Period,الفترة
+Photo,صورة
+Pick an Accounting Dimension to group by it,اختر بُعداً محاسبياً للتجميع حسبه
+Project,المشروع
+Purchase Cost,سعر الشراء
+Qty,الكمية
+ROU Depreciation,إهلاك أصل حق الاستخدام
+ROU Net Book Value,صافي القيمة الدفترية لأصل حق الاستخدام
+Recorded At,وقت التسجيل
+Remarks,ملاحظات
+Sales vs Collected,المبيعات مقابل التحصيل
+Shift,الوردية
+Shift Status,حالة الوردية
+Signature,التوقيع
+Sold,المبيعات
+Speed (m/s),السرعة (م/ث)
+Start,البداية
+Status,الحالة
+Supplier,المورد
+Supplier Statement,كشف حساب مورد
+Suppliers,الموردين
+This Delivery Note is not on one of your trips,إذن التسليم هذا ليس ضمن رحلاتك
+This report is not available in the app,هذا التقرير غير متاح في التطبيق
+To Date,إلى تاريخ
+Total balance,إجمالي الأرصدة
+Total cost (net),إجمالي التكلفة (صافي)
+Type,النوع
+Type must be Customer or Supplier,النوع يجب أن يكون عميل أو مورد
+Unallocated advances not applied to any invoice: {0},دفعات مقدمة غير مخصصة لأي فاتورة: {0}
+Unknown Cost Basis,أساس تكلفة غير معروف
+Unknown Group By,تجميع غير معروف
+Voucher,المستند
+Voucher Type,نوع المستند
+by,بواسطة
+cash,نقداً
+days,يوم
+no delivery note linked,لا يوجد إذن تسليم مرتبط
+no driver proof yet,لا يوجد إثبات من السائق بعد
+none,لا يوجد
+owes you,مدين لك
+photo,صورة
+signature,توقيع
+you owe,مستحق عليك
+{0} is required,{0} مطلوب

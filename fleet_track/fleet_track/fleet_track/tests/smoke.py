@@ -552,4 +552,12 @@ def run():
     ):
         res = run_report(rname, filters=flt)
         _ok(isinstance(res, dict) and "result" in res, "desk report loader opens " + rname)
+
+    # ---- Arabic: ERPNext must load the app's ar.csv (report names, labels, notes)
+    from frappe.translate import get_all_translations
+    ar = get_all_translations("ar")
+    _ok(ar.get("Overdue Debts") == "الديون المتأخرة" and ar.get("Customer Statement") == "كشف حساب عميل",
+        "Arabic translation file is loaded by ERPNext (report names)")
+    _ok(ar.get("Company currency ({0}). From the General Ledger.", "").startswith("عملة الشركة"),
+        "Arabic translation file covers the report notes")
     print("ALL API CHECKS PASSED")
