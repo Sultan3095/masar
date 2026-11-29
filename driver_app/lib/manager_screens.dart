@@ -658,7 +658,7 @@ class _DashViewState extends State<_DashView> {
       ]),
       const SizedBox(height: 12),
       GridView.count(
-        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.7,
+        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.55,
         children: [
           _kpi(S.t('sold'), _fmt(k['sold']), C.teal),
           _kpi(S.t('collected_pe'), _fmt(k['collected']), C.green),
