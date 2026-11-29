@@ -156,6 +156,8 @@ class AppState extends ChangeNotifier {
   DateTime? lastSyncAt;
   bool tripsFromCache = false;
   String lastRefusal = '';
+  /// Receipt branding, cached on the phone so receipts print offline too.
+  String receiptCompany = '', receiptLogo = '';
   List<dynamic> trips = [];
 
   // ---- offline queue: reports that could not reach the server wait here and are sent again, once each
@@ -310,8 +312,17 @@ class AppState extends ChangeNotifier {
       tripsFromCache = false;
       this.trips = trips;
       stops = stopsFromTrips(trips);
+      try {
+        final rs = await api.receiptSettings();
+        receiptCompany = '${rs['company'] ?? ''}';
+        receiptLogo = '${rs['logo'] ?? ''}';
+        await p.setString('receipt_company', receiptCompany);
+        await p.setString('receipt_logo', receiptLogo);
+      } catch (_) {}
     } catch (_) {
       final p = await SharedPreferences.getInstance();
+      receiptCompany = p.getString('receipt_company') ?? receiptCompany;
+      receiptLogo = p.getString('receipt_logo') ?? receiptLogo;
       final cached = p.getString('trips_cache');
       if (cached != null) {
         trips = jsonDecode(cached) as List<dynamic>;

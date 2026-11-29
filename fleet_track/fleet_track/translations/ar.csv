@@ -190,3 +190,8 @@ Masar Settings,إعدادات مسار
 Max Visit Distance (m),أقصى مسافة لتسجيل الزيارة (متر)
 Geo Verified,موقع مؤكد
 Distance From Customer (m),المسافة من العميل (متر)
+Receipt Branding,هوية الإيصال
+Company Name on Receipt,اسم الشركة على الإيصال
+Receipt Logo,شعار الإيصال
+Printed at the top of the driver's collection receipt.,يُطبع أعلى إيصال التحصيل من تطبيق المندوب.
+Printed above the company name on the collection receipt.,يُطبع فوق اسم الشركة على إيصال التحصيل.

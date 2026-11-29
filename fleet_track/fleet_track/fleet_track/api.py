@@ -613,3 +613,12 @@ def my_shift():
     if not cur:
         return {"open": False}
     return {"open": True, "shift": cur.name, "start_time": str(cur.start_time), **_shift_numbers(cur.name)}
+
+
+@frappe.whitelist()
+def receipt_settings():
+    """Receipt branding for the driver app: company name and logo from Masar Settings."""
+    return {
+        "company": frappe.db.get_single_value("Masar Settings", "company_name") or "Masar",
+        "logo": frappe.db.get_single_value("Masar Settings", "receipt_logo") or "",
+    }

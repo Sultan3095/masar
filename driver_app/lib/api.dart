@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -130,6 +131,22 @@ class Api {
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     return jsonDecode(r.body)['message'] as List<dynamic>;
   }
+  /// Receipt branding (company name + logo URL) from Masar Settings.
+  Future<Map<String, dynamic>> receiptSettings() async {
+    if (kDemo) return {'company': 'Al-Noor Trading', 'logo': ''};
+    return (await _get('receipt_settings')) as Map<String, dynamic>;
+  }
+
+  /// Downloads a server file (the receipt logo) with the app's token, or null.
+  Future<Uint8List?> fetchFile(String url) async {
+    if (url.isEmpty || kDemo) return null;
+    try {
+      final r = await http.get(Uri.parse('$server$url'), headers: _h).timeout(const Duration(seconds: 20));
+      if (r.statusCode == 200) return r.bodyBytes;
+    } catch (_) {}
+    return null;
+  }
+
   Future<Map<String, dynamic>> kpis() async => (await _get('kpis')) as Map<String, dynamic>;
   Future<List<dynamic>> alerts() async => (await _get('alerts')) as List<dynamic>;
 

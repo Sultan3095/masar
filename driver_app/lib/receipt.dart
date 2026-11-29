@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'api.dart';
 import 'state.dart';
 
 /// A collection receipt (80mm roll), printed through the system dialog —
@@ -16,7 +17,7 @@ Future<pw.ThemeData> _receiptTheme() async {
   return pw.ThemeData.withFont(base: _amiri!, bold: _amiriBold!);
 }
 
-Future<Uint8List> buildReceipt(Stop s, String driverName) async {
+Future<Uint8List> buildReceipt(Stop s, String driverName, {String company = '', Uint8List? logo}) async {
   final theme = await _receiptTheme();
   final ar = S.lang == 'ar';
   final doc = pw.Document(theme: theme);
@@ -27,7 +28,12 @@ Future<Uint8List> buildReceipt(Stop s, String driverName) async {
     build: (_) => pw.Directionality(
       textDirection: ar ? pw.TextDirection.rtl : pw.TextDirection.ltr,
       child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Center(child: pw.Text(ar ? 'مسار' : 'MASAR', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+        if (logo != null) ...[
+          pw.Center(child: pw.Image(pw.MemoryImage(logo), height: 42, fit: pw.BoxFit.contain)),
+          pw.SizedBox(height: 4),
+        ],
+        pw.Center(child: pw.Text(company.isNotEmpty ? company : (ar ? 'مسار' : 'MASAR'),
+            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text(S.t('receipt'), style: const pw.TextStyle(fontSize: 11))),
         pw.SizedBox(height: 6),
         pw.Divider(),
@@ -49,6 +55,8 @@ Future<Uint8List> buildReceipt(Stop s, String driverName) async {
 }
 
 Future<void> printReceipt(Stop s, String driverName) async {
-  final bytes = await buildReceipt(s, driverName);
+  Uint8List? logo;
+  if (!kDemo && S.receiptLogo.isNotEmpty) logo = await S.api.fetchFile(S.receiptLogo);
+  final bytes = await buildReceipt(s, driverName, company: S.receiptCompany, logo: logo);
   await Printing.layoutPdf(onLayout: (_) async => bytes);
 }

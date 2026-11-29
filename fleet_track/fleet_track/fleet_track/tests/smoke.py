@@ -609,6 +609,18 @@ def run():
     _ok(frappe.db.exists("File", {"attached_to_doctype": "Sales Invoice", "attached_to_name": si_main.name,
                                   "file_name": "sig.png"}), "signature file is attached to the Sales Invoice")
 
+    # ---- receipt branding: company name + logo from Masar Settings reach the app
+    frappe.set_user("Administrator")
+    frappe.db.set_single_value("Masar Settings", "company_name", "Masar Test Co")
+    frappe.db.set_single_value("Masar Settings", "receipt_logo", "/files/test-logo.png")
+    frappe.set_user(email)
+    rs = api.receipt_settings()
+    _ok(rs["company"] == "Masar Test Co" and rs["logo"] == "/files/test-logo.png",
+        "receipt settings return the company name and logo")
+    frappe.set_user("Administrator")
+    frappe.db.set_single_value("Masar Settings", "company_name", "")
+    frappe.db.set_single_value("Masar Settings", "receipt_logo", "")
+
     # ---- driver efficiency: visits, distance, sales per visit and per km
     frappe.set_user("Administrator")
     from fleet_track.fleet_track.report.driver_efficiency.driver_efficiency import get_data as eff
