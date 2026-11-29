@@ -391,7 +391,7 @@ def run():
     me = api.whoami()
     _ok(me["is_driver"] and not me["is_manager"] and not me["can_see_reports"], "whoami: driver sees driver screens only")
     for fn, args in (("live_positions", ()), ("kpis", ()), ("alerts", ()), ("sales_vs_collected", ("2020-01-01", "2030-12-31")),
-                     ("shift_close", ("2020-01-01", "2030-12-31")), ("dashboard", ())):
+                     ("shift_close", ("2020-01-01", "2030-12-31")), ("dashboard", ()), ("team_today", ()), ("routes_visits", ())):
         try:
             getattr(api, fn)(*args)
             _ok(False, "driver is refused " + fn)
@@ -407,6 +407,30 @@ def run():
     _ok(me["is_manager"] and me["can_see_reports"] and not me["is_driver"], "whoami: manager sees manager screens")
     api.live_positions(); api.kpis(); api.alerts()
     _ok(True, "manager can use live map, KPIs and alerts")
+    team = api.team_today()
+    trow = [r for r in team if r["driver"] == drv]
+    _ok(len(trow) == 1, "team_today lists the test driver")
+    t0 = trow[0]
+    proofs_today = frappe.get_all("Delivery Proof", filters={"driver": drv, "creation": [">=", frappe.utils.today()]},
+                                  fields=["status", "cash_collected"])
+    exp_del = len([p for p in proofs_today if p["status"] == "Delivered"])
+    exp_cash = sum((p["cash_collected"] or 0) for p in proofs_today if p["status"] == "Delivered")
+    exp_fail = len([p for p in proofs_today if p["status"] == "Failed"])
+    _ok(t0["delivered"] == exp_del and round(t0["cash"]) == round(exp_cash) and t0["failed"] == exp_fail,
+        "team_today counts match the driver's proofs (delivered %s, failed %s, cash %s)" % (exp_del, exp_fail, round(exp_cash)))
+    _ok(t0["shift_status"] == "Closed" and t0["shift"], "team_today shows the closed shift")
+    _ok(t0["state"] in ("moving", "stopped", "offline") and t0["last_seen"], "team_today has a live state for a driver with points today")
+    _ok(t0["planned"] >= 2, "team_today counts the planned stops on today's trips")
+    rv = api.routes_visits()
+    rrow = [r for r in rv if r["driver"] == drv]
+    _ok(len(rrow) == 1, "routes_visits lists the test driver")
+    r0 = rrow[0]
+    _ok(len(r0["points"]) >= 2, "routes_visits returns the driver's GPS points in order")
+    _ok(len(r0["visits"]) == len(proofs_today), "routes_visits returns every proof of the day as a visit")
+    _ok(all(v["customer_name"] for v in r0["visits"]), "routes_visits visits carry the customer name")
+    _ok(r0["distance_km"] > 0, "routes_visits computes the distance driven (km)")
+    _ok(api.routes_visits("2000-01-01") == [], "routes_visits for a day with nothing is empty")
+    _ok(all(v["status"] in ("Arrived", "Delivered", "Failed") for v in r0["visits"]), "routes_visits visit statuses are valid")
     try:
         api.my_trips()
         _ok(False, "manager without a Driver record gets no driver trips")
@@ -417,7 +441,7 @@ def run():
     _ok(me["is_accountant"] and me["can_see_reports"] and not me["is_manager"], "whoami: accountant sees reports")
     api.sales_vs_collected("2020-01-01", "2030-12-31"); api.shift_close("2020-01-01", "2030-12-31")
     _ok(True, "accountant can open Sales vs Collected and Shift Close")
-    for fn in ("live_positions", "kpis"):
+    for fn in ("live_positions", "kpis", "team_today", "routes_visits"):
         try:
             getattr(api, fn)()
             _ok(False, "accountant is refused " + fn)

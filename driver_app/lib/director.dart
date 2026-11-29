@@ -68,9 +68,14 @@ Future<void> runDemo() async {
   _cap('١٣. الخريطة الحية: كل السائقين وحالتهم', '13. Live map: every driver and status');
   S.mgrTab.value = 1;
   await _w(9);
-  _cap('١٤. قائمة السائقين', '14. Driver list');
+  _cap('١٤. فريق النهاردة: مين في وردية ومين أوفلاين', "14. Today's team: who's on shift, who's offline");
   S.mgrTab.value = 2;
-  await _w(4);
+  await _w(5);
+  _cap('١٥. المسارات والزيارات: خط السير ونتيجة كل زيارة', '15. Routes & visits: the route and the result of every visit');
+  S.mgrTab.value = 3;
+  await _w(7);
+  S.mgrTab.value = 2;
+  await _w(1);
   _cap('نفس التطبيق بالإنجليزي', 'Same app in English');
   S.toggleLang();
   S.loadDrivers();
@@ -84,7 +89,7 @@ Future<void> runReportsScene() async {
   await _w(8); // login screen
   S.role = 'manager';
   S.loadDrivers();
-  S.mgrTab.value = 3;
+  S.mgrTab.value = 4;
   S.repMode.value = 0;
   S.repScroll.value = 0;
   navKey.currentState!.pushAndRemoveUntil(softRoute(const ManagerHome()), (_) => false);

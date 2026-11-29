@@ -272,6 +272,110 @@ def alerts():
     return out
 
 
+def _drivers_active_on(day):
+    """Every driver with any trace on a date: a trip, a shift, a location point or a delivery proof."""
+    d = set(frappe.db.sql_list(
+        "SELECT DISTINCT driver FROM `tabDelivery Trip` WHERE DATE(departure_time) = %s AND docstatus < 2", day))
+    d |= set(frappe.db.sql_list(
+        "SELECT DISTINCT driver FROM `tabDriver Shift` WHERE DATE(start_time) = %s", day))
+    d |= set(frappe.db.sql_list(
+        "SELECT DISTINCT driver FROM `tabDriver Location Log` WHERE DATE(recorded_at) = %s", day))
+    d |= set(frappe.db.sql_list(
+        "SELECT DISTINCT driver FROM `tabDelivery Proof` WHERE DATE(creation) = %s", day))
+    return sorted(x for x in d if x)
+
+
+@frappe.whitelist()
+def team_today():
+    """Today's team for the manager: every active driver with shift state, live signal state,
+    planned stops and today's delivery counts."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    today = frappe.utils.today()
+    now = now_datetime()
+    out = []
+    for drv in _drivers_active_on(today):
+        open_sh = frappe.get_all("Driver Shift", filters={"driver": drv, "status": "Open"},
+                                 fields=["name", "start_time"], order_by="start_time desc", limit=1)
+        today_sh = frappe.get_all("Driver Shift", filters={"driver": drv, "start_time": [">=", today]},
+                                  fields=["name", "status", "start_time"], order_by="start_time desc", limit=1)
+        sh = open_sh[0] if open_sh else (today_sh[0] if today_sh else None)
+        last = frappe.get_all("Driver Location Log", filters={"driver": drv, "recorded_at": [">=", today]},
+                              fields=["recorded_at", "speed_mps"], order_by="recorded_at desc", limit=1)
+        state, last_seen = "no_signal", None
+        if last:
+            last_seen = str(last[0]["recorded_at"])
+            age = (now - get_datetime(last[0]["recorded_at"])).total_seconds()
+            state = "offline" if age > 900 else ("stopped" if (last[0]["speed_mps"] or 0) < 0.5 else "moving")
+        proofs = frappe.get_all("Delivery Proof", filters={"driver": drv, "creation": [">=", today]},
+                                fields=["status", "cash_collected"])
+        planned = frappe.db.sql(
+            """SELECT COUNT(*) FROM `tabDelivery Stop` s JOIN `tabDelivery Trip` t ON t.name = s.parent
+               WHERE t.driver = %s AND DATE(t.departure_time) = %s AND t.docstatus < 2""", (drv, today))[0][0]
+        out.append({
+            "driver": drv,
+            "driver_name": frappe.db.get_value("Driver", drv, "full_name") or drv,
+            "state": state,
+            "last_seen": last_seen,
+            "shift": sh["name"] if sh else None,
+            "shift_status": ("Open" if open_sh else (today_sh[0]["status"] if today_sh else "None")),
+            "shift_start": (str(sh["start_time"]) if sh else None),
+            "planned": planned or 0,
+            "delivered": len([p for p in proofs if p["status"] == "Delivered"]),
+            "failed": len([p for p in proofs if p["status"] == "Failed"]),
+            "arrived": len([p for p in proofs if p["status"] == "Arrived"]),
+            "cash": sum((p["cash_collected"] or 0) for p in proofs if p["status"] == "Delivered"),
+        })
+    return out
+
+
+@frappe.whitelist()
+def routes_visits(date=None):
+    """One day per driver: the ordered GPS route (the polyline), the visits (delivery proofs)
+    and the distance driven. For the manager's routes & visits screen."""
+    frappe.only_for(("Fleet Manager", "System Manager"))
+    from math import asin, cos, radians, sin, sqrt
+
+    day = frappe.utils.getdate(date) if date else frappe.utils.today()
+    start, end = f"{day} 00:00:00", f"{day} 23:59:59"
+    out = []
+    for drv in _drivers_active_on(day):
+        pts = frappe.get_all(
+            "Driver Location Log",
+            filters={"driver": drv, "recorded_at": ["between", [start, end]]},
+            fields=["recorded_at", "latitude", "longitude", "speed_mps"],
+            order_by="recorded_at asc", limit=20000)
+        if len(pts) > 1500:  # decimate evenly so the phone map stays fast
+            step = -(-len(pts) // 1500)
+            pts = pts[::step]
+        dist = 0.0
+        for a, b in zip(pts, pts[1:]):
+            la1, lo1, la2, lo2 = (radians(a["latitude"]), radians(a["longitude"]),
+                                  radians(b["latitude"]), radians(b["longitude"]))
+            h = sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2
+            dist += 6371 * 2 * asin(sqrt(h))
+        visits = frappe.get_all(
+            "Delivery Proof",
+            filters={"driver": drv, "creation": ["between", [start, end]]},
+            fields=["name", "status", "creation", "latitude", "longitude", "delivery_note",
+                    "cash_collected", "failure_reason"],
+            order_by="creation asc")
+        for v in visits:
+            v["creation"] = str(v["creation"])
+            cust = frappe.db.get_value("Delivery Note", v["delivery_note"], "customer") if v["delivery_note"] else None
+            v["customer"] = cust
+            v["customer_name"] = (frappe.db.get_value("Customer", cust, "customer_name") or cust) if cust else None
+        for p in pts:
+            p["recorded_at"] = str(p["recorded_at"])
+        out.append({
+            "driver": drv,
+            "driver_name": frappe.db.get_value("Driver", drv, "full_name") or drv,
+            "points": pts,
+            "visits": visits,
+            "distance_km": round(dist, 1),
+        })
+    return out
+
+
 @frappe.whitelist(methods=["POST"])
 def attach_proof(proof, kind, filename, content_b64):
     """Attach a signature or photo (base64) to a Delivery Proof created by this driver."""

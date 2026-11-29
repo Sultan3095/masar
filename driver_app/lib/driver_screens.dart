@@ -69,7 +69,7 @@ class _LoginState extends State<Login> {
       if (mounted) Navigator.of(context).pushReplacement(softRoute(const DriverHome()));
     } else {
       S.role = 'manager';
-      S.mgrTab.value = S.isManager ? 0 : 3; // an accountant lands on Reports
+      S.mgrTab.value = S.isManager ? 0 : 4; // an accountant lands on Reports
       if (S.isManager) S.loadManagerReal();
       if (mounted) Navigator.of(context).pushReplacement(softRoute(const ManagerHome()));
     }
@@ -177,13 +177,18 @@ class _DriverHomeState extends State<DriverHome> {
               if (context.mounted) Navigator.of(context).pushReplacement(softRoute(const Login()));
             }),
           ]),
-          if (S.queue.isNotEmpty) Padding(
+          if (!kDemo && (!S.online || S.queue.isNotEmpty)) Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Panel(child: Row(children: [
-              const Icon(Icons.cloud_off_rounded, color: C.amber),
+              Icon(!S.online ? Icons.cloud_off_rounded : Icons.sync_rounded, color: C.amber),
               const SizedBox(width: 10),
-              Expanded(child: Text('${S.queue.length} ${S.t('waiting_sync')}', style: const TextStyle(fontWeight: FontWeight.w700))),
-              TextButton(onPressed: S.flushQueue, child: Text(S.t('sync_now'))),
+              Expanded(child: Text(
+                !S.online
+                    ? '${S.t('offline_banner')}${S.queue.isNotEmpty ? ' (${S.queue.length})' : ''}'
+                    : '${S.queue.length} ${S.t('waiting_sync')}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              )),
+              TextButton(onPressed: () async { await S.flushQueue(); if (!kDemo) await S.loadReal(); }, child: Text(S.t('sync_now'))),
             ])),
           ),
           const SizedBox(height: 14),
@@ -202,6 +207,11 @@ class _DriverHomeState extends State<DriverHome> {
               ])),
             ]),
           ),
+          if (!kDemo && S.tripsFromCache)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(S.t('from_cache'), style: const TextStyle(color: C.sub, fontSize: 12)),
+            ),
           const SizedBox(height: 14),
           BigButton(S.shiftOn ? S.t('end_shift') : S.t('start_shift'), S.shiftOn ? Icons.stop_rounded : Icons.play_arrow_rounded,
               S.shiftOn ? C.red : C.teal, onTap: S.shiftOn ? endShift : S.toggleShift),

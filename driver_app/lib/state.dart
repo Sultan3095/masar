@@ -10,6 +10,10 @@ import 'tracker.dart';
 const _ar = {
   'g_sc': 'وردية وعميل', 'g_s': 'وردية', 'g_d': 'يوم', 'g_dr': 'سائق', 'g_c': 'عميل', 'g_drc': 'سائق وعميل', 'g_dd': 'يوم وسائق',
   'r_today': 'النهارده', 'r_7': '٧ أيام', 'r_month': 'الشهر', 'min': 'دقيقة', 'a_offline': 'أوفلاين', 'a_stopped': 'واقف',
+  'team': 'فريق النهاردة', 'routes': 'المسارات والزيارات', 'no_signal': 'مفيش إشارة', 'no_shift': 'لسه مبدأش وردية',
+  'shift_open_since': 'وردية مفتوحة من', 'shift_done': 'الوردية اتقفلت', 'on_shift': 'في وردية',
+  'offline_banner': 'أوفلاين — شغلك بيتحفظ على الموبايل وهيتبعت لما النت يرجع', 'from_cache': 'آخر بيانات محفوظة على الموبايل',
+  'yesterday': 'أمبارح', 'visits_n': 'زيارة', 'pts_n': 'نقطة مسار', 'delivered_of': 'من',
   'bad_login': 'السيرفر أو بيانات الدخول غلط', 'no_access': 'الحساب ده مش مربوط بسائق أو مدير', 'signin': 'دخول', 'signout': 'خروج',
   'waiting_sync': 'في انتظار المزامنة', 'synced': 'تمت المزامنة', 'saved_offline': 'اتحفظ على الموبايل وهيتبعت لما النت يرجع', 'sync_now': 'زامن دلوقتي',
   'api_key': 'مفتاح API', 'api_secret': 'السر',
@@ -37,6 +41,10 @@ const _ar = {
 const _en = {
   'g_sc': 'Shift & customer', 'g_s': 'Shift', 'g_d': 'Day', 'g_dr': 'Driver', 'g_c': 'Customer', 'g_drc': 'Driver & customer', 'g_dd': 'Day & driver',
   'r_today': 'Today', 'r_7': '7 days', 'r_month': 'Month', 'min': 'min', 'a_offline': 'offline', 'a_stopped': 'stopped',
+  'team': "Today's team", 'routes': 'Routes & visits', 'no_signal': 'No signal', 'no_shift': 'No shift yet',
+  'shift_open_since': 'Shift open since', 'shift_done': 'Shift closed', 'on_shift': 'on shift',
+  'offline_banner': 'Offline — your work is saved on the phone and will send when the signal is back', 'from_cache': 'Last data saved on the phone',
+  'yesterday': 'Yesterday', 'visits_n': 'visits', 'pts_n': 'route points', 'delivered_of': 'of',
   'bad_login': 'Wrong server or sign-in details', 'no_access': 'This account is not linked to a driver or a manager', 'signin': 'Sign in', 'signout': 'Sign out',
   'waiting_sync': 'waiting to sync', 'synced': 'Synced', 'saved_offline': 'Saved on the phone. It will send when the signal is back', 'sync_now': 'Sync now',
   'api_key': 'API key', 'api_secret': 'API secret',
@@ -128,9 +136,15 @@ class AppState extends ChangeNotifier {
     await tracker.stop();
     await api.signOut();
     queue = [];
+    online = true; lastSyncAt = null; tripsFromCache = false; teamRows = []; routesByDay = {};
     shiftOn = false; stops = []; userName = ''; isDriver = isManager = canReports = false;
     notifyListeners();
   }
+
+  // ---- offline mode: the last known connection state and the trip cache that keeps the driver working offline
+  bool online = true;
+  DateTime? lastSyncAt;
+  bool tripsFromCache = false;
 
   // ---- offline queue: reports that could not reach the server wait here and are sent again, once each
   List<Map<String, dynamic>> queue = [];
@@ -165,10 +179,34 @@ class AppState extends ChangeNotifier {
         await _saveQueue();
         notifyListeners();
       }
+      online = true;
+      lastSyncAt = DateTime.now();
     } catch (_) {
       // still offline or the server is down: keep everything, try again later
+      online = false;
     }
     _flushing = false;
+    notifyListeners();
+  }
+
+  // ---- today's team and routes & visits (manager)
+  List<dynamic> teamRows = [];
+  Map<String, List<dynamic>> routesByDay = {};
+
+  Future<void> loadTeamToday() async {
+    if (kDemo) { teamRows = demoTeamRows(); notifyListeners(); return; }
+    try {
+      teamRows = await api.teamToday();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> loadRoutesVisits(String day) async {
+    if (kDemo) { routesByDay[day] = demoRoutes(); notifyListeners(); return; }
+    try {
+      routesByDay[day] = await api.routesVisits(day);
+    } catch (_) {}
+    notifyListeners();
   }
 
   int get doneCount => stops.where((s) => s.status == 'delivered' || s.status == 'failed').length;
@@ -218,6 +256,7 @@ class AppState extends ChangeNotifier {
         ];
         kpi = await api.kpis();
         alertList = await api.alerts();
+        teamRows = await api.teamToday();
         mgrError = '';
       } catch (e) {
         mgrError = '$e';
@@ -231,18 +270,36 @@ class AppState extends ChangeNotifier {
 
   void stopTick() { _tick?.cancel(); }
 
+  static List<Stop> stopsFromTrips(List<dynamic> trips) {
+    final out = <Stop>[];
+    for (final tr in trips) {
+      for (final s in (tr['stops'] as List<dynamic>)) {
+        out.add(Stop(out.length + 1, '${s['customer'] ?? ''}', '${s['address'] ?? ''}', '${s['delivery_note'] ?? ''}',
+            LatLng((s['lat'] ?? 30.0).toDouble(), (s['lng'] ?? 31.2).toDouble()), 0, '${s['estimated_arrival'] ?? ''}'));
+      }
+    }
+    return out;
+  }
+
+  /// Today's trips. Online: fresh from the server and cached on the phone. Offline: the last saved copy,
+  /// so the driver still sees the route and can report stops (the reports queue until the signal is back).
   Future<void> loadReal() async {
     try {
       final trips = await api.myTrips();
-      final out = <Stop>[];
-      for (final tr in trips) {
-        for (final s in (tr['stops'] as List<dynamic>)) {
-          out.add(Stop(out.length + 1, '${s['customer'] ?? ''}', '${s['address'] ?? ''}', '${s['delivery_note'] ?? ''}',
-              LatLng((s['lat'] ?? 30.0).toDouble(), (s['lng'] ?? 31.2).toDouble()), 0, '${s['estimated_arrival'] ?? ''}'));
-        }
+      final p = await SharedPreferences.getInstance();
+      await p.setString('trips_cache', jsonEncode(trips));
+      online = true;
+      tripsFromCache = false;
+      stops = stopsFromTrips(trips);
+    } catch (_) {
+      final p = await SharedPreferences.getInstance();
+      final cached = p.getString('trips_cache');
+      if (cached != null) {
+        stops = stopsFromTrips(jsonDecode(cached) as List<dynamic>);
+        tripsFromCache = true;
       }
-      stops = out;
-    } catch (_) {}
+      online = false;
+    }
     notifyListeners();
   }
 
@@ -290,6 +347,72 @@ class AppState extends ChangeNotifier {
       await flushQueue();
     }
   }
+}
+
+
+/// Demo rows for the today's-team screen (demo build and unit tests): the same shape the server sends.
+List<Map<String, dynamic>> demoTeamRows() {
+  final ar = S.lang == 'ar';
+  final names = ar ? ['أحمد', 'محمد', 'خالد', 'محمود', 'يوسف'] : ['Ahmed', 'Mohamed', 'Khaled', 'Mahmoud', 'Youssef'];
+  final states = ['moving', 'moving', 'stopped', 'offline', 'no_signal'];
+  final shifts = ['Open', 'Open', 'Open', 'Open', 'None'];
+  final starts = ['08:30', '09:05', '08:45', '09:20', null];
+  final planned = [5, 4, 4, 6, 3];
+  final delivered = [3, 2, 1, 2, 0];
+  final failed = [0, 1, 0, 0, 0];
+  final cash = [12400, 8200, 3100, 5600, 0];
+  return [
+    for (var i = 0; i < names.length; i++)
+      {
+        'driver': 'DEMO-$i', 'driver_name': names[i], 'state': states[i],
+        'last_seen': states[i] == 'no_signal' ? null : '2026-01-01 1$i:1$i:00',
+        'shift': shifts[i] == 'None' ? null : 'SHIFT-DEMO-$i', 'shift_status': shifts[i],
+        'shift_start': starts[i] == null ? null : '2026-01-01 ${starts[i]}:00',
+        'planned': planned[i], 'delivered': delivered[i], 'failed': failed[i], 'arrived': 0, 'cash': cash[i],
+      }
+  ];
+}
+
+/// Demo routes for the routes & visits screen (demo build and unit tests): the same shape the server sends.
+List<Map<String, dynamic>> demoRoutes() {
+  final ar = S.lang == 'ar';
+  List<Map<String, dynamic>> mk(String id, String name, double lat0, double lng0, List<List<dynamic>> visits, double km) {
+    final pts = <Map<String, dynamic>>[
+      for (var i = 0; i < 40; i++)
+        {
+          'recorded_at': '2026-01-01 ${8 + i ~/ 8}:${(i * 7) % 60 < 10 ? '0' : ''}${(i * 7) % 60}:00',
+          'latitude': lat0 + 0.0022 * i + 0.004 * (i % 5 == 0 ? 1 : 0) - (i > 25 ? 0.003 * (i - 25) : 0),
+          'longitude': lng0 + 0.0031 * i - (i > 18 ? 0.0028 * (i - 18) : 0),
+          'speed_mps': 8.0,
+        }
+    ];
+    return [
+      {
+        'driver': id, 'driver_name': name, 'points': pts, 'distance_km': km,
+        'visits': [
+          for (var i = 0; i < visits.length; i++)
+            {
+              'name': 'DP-DEMO-$id-$i', 'status': visits[i][0], 'creation': '2026-01-01 ${visits[i][1]}',
+              'latitude': pts[(6 + i * 9).clamp(0, 39)]['latitude'], 'longitude': pts[(6 + i * 9).clamp(0, 39)]['longitude'],
+              'delivery_note': 'DN-DEMO-$i', 'customer': 'C$i', 'customer_name': visits[i][2],
+              'cash_collected': visits[i][3], 'failure_reason': visits[i][4],
+            }
+        ],
+      }
+    ];
+  }
+  final rows = <Map<String, dynamic>>[];
+  rows.addAll(mk('DEMO-0', ar ? 'أحمد' : 'Ahmed', 30.020, 31.230, [
+    ['Delivered', '09:40:12', ar ? 'سوبر ماركت النور' : 'Al-Nour Supermarket', 4500, null],
+    ['Delivered', '11:05:44', ar ? 'مخزن الأمل' : 'Al-Amal Store', 2800, null],
+    ['Failed', '12:15:03', ar ? 'بقالة السلام' : 'Al-Salam Grocery', 0, ar ? 'المحل مقفول' : 'Shop closed'],
+    ['Delivered', '13:30:27', ar ? 'ماركت الفجر' : 'Al-Fajr Market', 1900, null],
+  ], 46.8));
+  rows.addAll(mk('DEMO-1', ar ? 'محمد' : 'Mohamed', 30.065, 31.300, [
+    ['Delivered', '10:05:19', ar ? 'ماركت الزمالك' : 'Zamalek Market', 5200, null],
+    ['Arrived', '12:50:41', ar ? 'بقالة روضة' : 'Rawda Grocery', 0, null],
+  ], 38.2));
+  return rows;
 }
 
 final S = AppState();

@@ -7,6 +7,12 @@ Driver and field-force tracking for ERPNext (v15 and v16). It has two parts:
 - `fleet_track/` is the Frappe app. It adds Driver Shift, Delivery Proof and Driver Location Log, a live map, and the reports below.
 - `driver_app/` is the Flutter app. Drivers see their trips and report stops. Managers see a dashboard, a live map and the reports. Arabic and English, switchable in the app.
 
+New on top of that:
+
+- **Offline mode with sync**: the driver keeps working without a signal. Today's trips are cached on the phone, delivery reports and GPS points queue locally and are sent when the signal is back (an offline banner shows what is waiting). Retries never duplicate a delivery report.
+- **Today's team**: a manager screen with every driver who has a trace today — shift state, live signal (moving / stopped / offline / no signal), planned stops, deliveries and collected cash.
+- **Routes & visits**: a manager screen per driver per day — the driven route as a polyline on the map, the distance, and every visit with its time, customer, result and cash.
+
 CI is in `.github/workflows` (install on ERPNext v15 and v16, APK build, desk screenshots, app screenshots).
 
 ## Reports
@@ -51,6 +57,12 @@ Tested in CI on a clean ERPNext v15 and v16 site (install, report logic, desk sc
 
 - `fleet_track/` هو تطبيق Frappe. يضيف وردية السائق وإثبات التسليم وسجل موقع السائق وخريطة حية والتقارير المذكورة أدناه.
 - `driver_app/` هو تطبيق Flutter. السائق يرى رحلاته ويسجّل التسليمات، والمدير يرى لوحة المؤشرات والخريطة الحية والتقارير. التطبيق بالعربية والإنجليزية ويمكن التبديل بينهما.
+
+جديد فوق ذلك:
+
+- **وضع أوفلاين بمزامنة**: السائق يكمل شغل من غير شبكة. رحلات اليوم محفوظة على الموبايل، وتقارير التسليم ونقاط الـ GPS بتتخزن محليًا وتتبعت لما الشبكة ترجع (شريط الأوفلاين يوضح المستني). إعادة الإرسال لا تكرر تقرير التسليم أبدًا.
+- **فريق النهاردة**: شاشة للمدير بكل سائق له أثر النهاردة — حالة الوردية، حالة الإشارة (يتحرك / واقف / أوفلاين / مفيش إشارة)، التوقفات المخططة، التسليمات والكاش المحصّل.
+- **المسارات والزيارات**: شاشة للمدير لكل سائق في اليوم — المسار كخط على الخريطة، المسافة، وكل زيارة بوقتها وعميلها ونتيجتها وتحصيلها.
 
 اختبارات CI موجودة في `.github/workflows` (تثبيت على ERPNext 15 و16، بناء APK، لقطات شاشة المكتب، لقطات شاشة التطبيق).
 

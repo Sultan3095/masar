@@ -27,7 +27,7 @@ class _ManagerHomeState extends State<ManagerHome> {
   @override
   Widget build(BuildContext c) {
     final tab = S.mgrTab.value;
-    final pages = [const _Overview(), const _LiveMap(), const _Drivers(), const _Reports()];
+    final pages = [const _Overview(), const _LiveMap(), const _Team(), const _Routes(), const _Reports()];
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [Text(S.t('app'), style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10), if (kDemo) Chip2(S.t('sample'), C.amber)]),
@@ -41,7 +41,8 @@ class _ManagerHomeState extends State<ManagerHome> {
         destinations: [
           NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: S.t('overview')),
           NavigationDestination(icon: const Icon(Icons.map_rounded), label: S.t('live_map')),
-          NavigationDestination(icon: const Icon(Icons.groups_rounded), label: S.t('drivers')),
+          NavigationDestination(icon: const Icon(Icons.groups_rounded), label: S.t('team')),
+          NavigationDestination(icon: const Icon(Icons.alt_route_rounded), label: S.t('routes')),
           NavigationDestination(icon: const Icon(Icons.assessment_rounded), label: S.t('reports')),
         ],
       ),
@@ -133,23 +134,219 @@ class _LiveMap extends StatelessWidget {
       ]);
 }
 
-class _Drivers extends StatelessWidget {
-  const _Drivers();
+String _hm(dynamic iso) {
+  final t = '$iso';
+  return t.length >= 16 ? t.substring(11, 16) : '';
+}
+
+Color tColor(String s) => {'moving': C.green, 'stopped': C.amber, 'offline': C.red, 'no_signal': C.sub}[s] ?? C.sub;
+
+/// Today's team: every driver with a trace today — shift state, live signal, planned stops, deliveries and cash.
+class _Team extends StatefulWidget {
+  const _Team();
   @override
-  Widget build(BuildContext c) => ListView(padding: const EdgeInsets.all(18), children: [
-        for (final d in S.drivers)
+  State<_Team> createState() => _TeamState();
+}
+
+class _TeamState extends State<_Team> {
+  @override
+  void initState() {
+    super.initState();
+    S.addListener(_r);
+    if (S.teamRows.isEmpty) S.loadTeamToday();
+  }
+  void _r() { if (mounted) setState(() {}); }
+  @override
+  void dispose() { S.removeListener(_r); super.dispose(); }
+
+  @override
+  Widget build(BuildContext c) {
+    final rows = S.teamRows;
+    if (rows.isEmpty) return Center(child: Text(S.t('no_data'), style: const TextStyle(color: C.sub)));
+    final onShift = rows.where((r) => r['shift_status'] == 'Open').length;
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Row(children: [
+        Chip2('$onShift ${S.t('on_shift')}', C.green),
+        const SizedBox(width: 8),
+        Chip2('${rows.length - onShift} ${S.t('no_shift')}', C.sub),
+      ]),
+      const SizedBox(height: 12),
+      for (final r in rows)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Panel(
+            child: Row(children: [
+              CircleAvatar(
+                backgroundColor: tColor('${r['state']}').withOpacity(0.2),
+                child: Text('${r['driver_name']}'.isEmpty ? '?' : '${r['driver_name']}'.substring(0, 1),
+                    style: TextStyle(color: tColor('${r['state']}'), fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${r['driver_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(
+                  r['shift_status'] == 'Open'
+                      ? '${S.t('shift_open_since')} ${_hm(r['shift_start'])}'
+                      : (r['shift_status'] == 'None' ? S.t('no_shift') : '${S.t('shift_done')} • ${_hm(r['shift_start'])}'),
+                  style: const TextStyle(color: C.sub, fontSize: 13),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${r['delivered']} ${S.t('delivered_of')} ${r['planned']} • ${_fmt(r['cash'])} ${S.t('egp')}${(r['failed'] as num) > 0 ? ' • ${r['failed']} ${S.t('failed')}' : ''}',
+                  style: const TextStyle(color: C.sub, fontSize: 13),
+                ),
+              ])),
+              Chip2(S.t('${r['state']}'), tColor('${r['state']}')),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+String _isoDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Routes & visits: one day per driver — the route polyline on the map and every visit with its result.
+class _Routes extends StatefulWidget {
+  const _Routes();
+  @override
+  State<_Routes> createState() => _RoutesState();
+}
+
+class _RoutesState extends State<_Routes> {
+  String day = _isoDay(DateTime.now());
+  @override
+  void initState() {
+    super.initState();
+    S.addListener(_r);
+    S.loadRoutesVisits(day);
+  }
+  void _r() { if (mounted) setState(() {}); }
+  @override
+  void dispose() { S.removeListener(_r); super.dispose(); }
+
+  void _pick(String d) {
+    setState(() => day = d);
+    S.loadRoutesVisits(d);
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final rows = S.routesByDay[day];
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      Wrap(spacing: 8, children: [
+        ChoiceChip(label: Text(S.t('rep_today')), selected: day == _isoDay(DateTime.now()), onSelected: (_) => _pick(_isoDay(DateTime.now()))),
+        ChoiceChip(label: Text(S.t('yesterday')), selected: day == _isoDay(DateTime.now().subtract(const Duration(days: 1))), onSelected: (_) => _pick(_isoDay(DateTime.now().subtract(const Duration(days: 1))))),
+      ]),
+      const SizedBox(height: 14),
+      if (rows == null) const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator())),
+      if (rows != null && rows.isEmpty) Center(child: Text(S.t('no_data'), style: const TextStyle(color: C.sub))),
+      if (rows != null)
+        for (final r in rows)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Panel(
-              child: Row(children: [
-                CircleAvatar(backgroundColor: dColor(d.state).withOpacity(0.2), child: Text(d.name.substring(0, 1), style: TextStyle(color: dColor(d.state), fontWeight: FontWeight.w800))),
-                const SizedBox(width: 14),
-                Expanded(child: Text(d.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                Chip2(S.t(d.state), dColor(d.state)),
-              ]),
+            child: Pressable(
+              onTap: () => Navigator.of(c).push(softRoute(RouteDayView(r as Map<String, dynamic>, day))),
+              child: Panel(
+                child: Row(children: [
+                  CircleAvatar(
+                    backgroundColor: C.teal.withOpacity(0.18),
+                    child: Text('${r['driver_name']}'.isEmpty ? '?' : '${r['driver_name']}'.substring(0, 1),
+                        style: const TextStyle(color: C.teal, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${r['driver_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${r['distance_km']} ${S.t('km')} • ${(r['points'] as List).length} ${S.t('pts_n')} • ${(r['visits'] as List).length} ${S.t('visits_n')}',
+                      style: const TextStyle(color: C.sub, fontSize: 13),
+                    ),
+                  ])),
+                  const Icon(Icons.chevron_right_rounded, color: C.sub),
+                ]),
+              ),
             ),
           ),
-      ]);
+    ]);
+  }
+}
+
+Color vColor(String s) => {'Delivered': C.green, 'Failed': C.red, 'Arrived': C.amber}[s] ?? C.sub;
+String vLabel(String s) => S.t({'Delivered': 'delivered', 'Failed': 'failed', 'Arrived': 'arrived'}[s] ?? s);
+
+/// One driver's day: the route on the map above, the visits listed below.
+class RouteDayView extends StatelessWidget {
+  final Map<String, dynamic> row;
+  final String day;
+  const RouteDayView(this.row, this.day, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final pts = [for (final p in (row['points'] as List)) LatLng((p['latitude'] as num).toDouble(), (p['longitude'] as num).toDouble())];
+    final visits = row['visits'] as List;
+    final center = pts.isNotEmpty ? pts[pts.length ~/ 2] : const LatLng(30.05, 31.30);
+    return Scaffold(
+      appBar: AppBar(leading: const BackButton(), title: Text('${row['driver_name']} • $day')),
+      body: Column(children: [
+        SizedBox(
+          height: MediaQuery.of(c).size.height * 0.45,
+          child: FlutterMap(
+            options: MapOptions(initialCenter: center, initialZoom: 12),
+            children: [
+              TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.fleettrack.fleet_driver'),
+              if (pts.length >= 2) PolylineLayer(polylines: [Polyline(points: pts, strokeWidth: 5, color: C.teal)]),
+              MarkerLayer(markers: [
+                if (pts.isNotEmpty)
+                  Marker(point: pts.first, width: 34, height: 34, child: const Icon(Icons.play_circle_filled_rounded, color: C.teal, size: 30)),
+                for (final v in visits)
+                  if (v['latitude'] != null && v['longitude'] != null)
+                    Marker(
+                      point: LatLng((v['latitude'] as num).toDouble(), (v['longitude'] as num).toDouble()),
+                      width: 34, height: 34,
+                      child: Icon(
+                        v['status'] == 'Delivered' ? Icons.check_circle_rounded : v['status'] == 'Failed' ? Icons.cancel_rounded : Icons.flag_rounded,
+                        color: vColor('${v['status']}'), size: 28,
+                      ),
+                    ),
+              ]),
+            ]),
+          ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(18), children: [
+            Row(children: [
+              Chip2('${row['distance_km']} ${S.t('km')}', C.teal),
+              const SizedBox(width: 8),
+              Chip2('${visits.length} ${S.t('visits_n')}', C.amber),
+            ]),
+            const SizedBox(height: 12),
+            if (visits.isEmpty) Center(child: Text(S.t('no_data'), style: const TextStyle(color: C.sub))),
+            for (final v in visits)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Panel(
+                  child: Row(children: [
+                    Icon(
+                      v['status'] == 'Delivered' ? Icons.check_circle_rounded : v['status'] == 'Failed' ? Icons.cancel_rounded : Icons.flag_rounded,
+                      color: vColor('${v['status']}'),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${v['customer_name'] ?? v['delivery_note'] ?? ''}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                      Text(
+                        '${_hm(v['creation'])}${((v['cash_collected'] ?? 0) as num) > 0 ? ' • ${_fmt(v['cash_collected'])} ${S.t('egp')}' : ''}${(v['failure_reason'] ?? '') != '' ? ' • ${v['failure_reason']}' : ''}',
+                        style: const TextStyle(color: C.sub, fontSize: 13),
+                      ),
+                    ])),
+                    Chip2(vLabel('${v['status']}'), vColor('${v['status']}')),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 String _fmt(dynamic v) {

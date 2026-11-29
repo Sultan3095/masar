@@ -103,6 +103,14 @@ class Api {
   }
 
   Future<List<dynamic>> livePositions() async => (await _get('live_positions')) as List<dynamic>;
+  Future<List<dynamic>> teamToday() async => (await _get('team_today')) as List<dynamic>;
+
+  Future<List<dynamic>> routesVisits(String date) async {
+    final u = _u('routes_visits').replace(queryParameters: {'date': date});
+    final r = await http.get(u, headers: _h).timeout(const Duration(seconds: 60));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(r.body)['message'] as List<dynamic>;
+  }
   Future<Map<String, dynamic>> kpis() async => (await _get('kpis')) as Map<String, dynamic>;
   Future<List<dynamic>> alerts() async => (await _get('alerts')) as List<dynamic>;
 
