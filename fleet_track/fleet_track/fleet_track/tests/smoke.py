@@ -612,8 +612,8 @@ def run():
     # ---- driver efficiency: visits, distance, sales per visit and per km
     frappe.set_user("Administrator")
     from fleet_track.fleet_track.report.driver_efficiency.driver_efficiency import get_data as eff
-    er = [r for r in eff(t, t) if r["driver"] == drv][0]
-    all_proofs = frappe.get_all("Delivery Proof", filters={"driver": drv, "creation": [">=", t]}, fields=["status"])
+    er = [r for r in eff("2020-01-01", "2030-12-31") if r["driver"] == drv][0]
+    all_proofs = frappe.get_all("Delivery Proof", filters={"driver": drv, "creation": [">=", "2020-01-01"]}, fields=["status"])
     _ok(er["visits"] == len(all_proofs), "efficiency counts every visit of the day (%s)" % er["visits"])
     _ok(er["delivered"] == len([x for x in all_proofs if x["status"] == "Delivered"])
         and er["failed"] == len([x for x in all_proofs if x["status"] == "Failed"]),
@@ -622,7 +622,7 @@ def run():
     _ok(er["sold"] >= 100, "efficiency sums the invoiced amounts of delivered notes (got %s)" % er["sold"])
     _ok(round(er["sales_per_visit"], 2) == round(er["sold"] / er["delivered"], 2), "sales per visit = sold / delivered")
     _ok(round(er["sales_per_km"], 2) == round(er["sold"] / er["distance_km"], 2), "sales per km = sold / km")
-    eff_d = eff(t, t, driver=drv)
+    eff_d = eff("2020-01-01", "2030-12-31", driver=drv)
     _ok(len(eff_d) == 1 and eff_d[0]["driver"] == drv, "efficiency driver filter narrows to one driver")
 
     # ---- the three reports must also open through ERPNext's own report loader (the way the desk opens them)
