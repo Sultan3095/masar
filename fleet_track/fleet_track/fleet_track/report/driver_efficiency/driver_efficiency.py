@@ -42,8 +42,8 @@ def get_data(from_date, to_date, driver=None):
             "Driver Location Log",
             filters={"driver": drv, "recorded_at": ["between", [start, end]]},
             fields=["latitude", "longitude"], order_by="recorded_at asc", limit=20000)
-        dist = sum(_haversine_m(a["latitude"], a["longitude"], b["latitude"], b["longitude"])
-                   for a, b in zip(pts, pts[1:])) / 1000.0
+        dist = round(sum(_haversine_m(a["latitude"], a["longitude"], b["latitude"], b["longitude"])
+                     for a, b in zip(pts, pts[1:])) / 1000.0, 1)
         dns = [p["delivery_note"] for p in delivered if p["delivery_note"]]
         sold = 0.0
         if dns:
@@ -58,7 +58,7 @@ def get_data(from_date, to_date, driver=None):
             "driver_name": frappe.db.get_value("Driver", drv, "full_name") or drv,
             "visits": len(mine), "delivered": len(delivered),
             "failed": len([p for p in mine if p["status"] == "Failed"]),
-            "distance_km": round(dist, 1), "sold": sold, "collected": collected,
+            "distance_km": dist, "sold": sold, "collected": collected,
             "sales_per_visit": round(sold / len(delivered), 2) if delivered else 0,
             "sales_per_km": round(sold / dist, 2) if dist > 0 else 0,
         })
