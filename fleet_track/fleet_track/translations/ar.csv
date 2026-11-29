@@ -179,3 +179,14 @@ photo,صورة
 signature,توقيع
 you owe,مستحق عليك
 {0} is required,{0} مطلوب
+Driver Efficiency,كفاءة السائقين
+Visits,زيارات
+Distance (km),المسافة (كم)
+Sales per visit,مبيعات لكل زيارة
+Sales per km,مبيعات لكل كيلومتر
+Your location is required: a visit is recorded only at the customer,موقعك مطلوب: الزيارة بتتسجل وأنت عند العميل بس
+You are {0} m from the customer. A visit is recorded only within {1} m.,أنت على بُعد {0} متر من العميل. الزيارة بتتسجل في حدود {1} متر بس
+Masar Settings,إعدادات مسار
+Max Visit Distance (m),أقصى مسافة لتسجيل الزيارة (متر)
+Geo Verified,موقع مؤكد
+Distance From Customer (m),المسافة من العميل (متر)

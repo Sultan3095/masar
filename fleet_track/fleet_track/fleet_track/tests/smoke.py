@@ -560,6 +560,71 @@ def run():
         _ok(len(icost({"company": co2, "from_date": "2020-01-01", "to_date": "2030-12-31", "group_by": "Item", "cost_basis": "Purchase Cost"})[0]) == 0,
             "item cost report runs (no purchase invoice could be created in the test, so its numbers are NOT proven)")
 
+    # ---- geofence: a visit is recorded only at the customer (within the Masar Settings radius)
+    frappe.set_user("Administrator")
+    dn2 = _make_delivery_note()
+    t2 = _make_trip(drv, dn2)
+    frappe.db.set_value("Delivery Stop", {"parent": t2, "delivery_note": dn2}, "lat", 30.05)
+    frappe.db.set_value("Delivery Stop", {"parent": t2, "delivery_note": dn2}, "lng", 31.25)
+    frappe.set_user(email)
+    try:
+        api.report_stop(dn2, "Arrived", latitude=31.0, longitude=30.0)
+        _ok(False, "report far from the customer is refused")
+    except frappe.ValidationError:
+        _ok(True, "report far from the customer is refused")
+    try:
+        api.report_stop(dn2, "Arrived")
+        _ok(False, "report without GPS on a located stop is refused")
+    except frappe.ValidationError:
+        _ok(True, "report without GPS on a located stop is refused")
+    frappe.set_user("Administrator")
+    frappe.db.set_single_value("Masar Settings", "max_visit_distance_m", 50)
+    frappe.set_user(email)
+    try:
+        api.report_stop(dn2, "Arrived", latitude=30.0505, longitude=31.2505)
+        _ok(False, "report ~70 m away is refused when the radius is 50 m")
+    except frappe.ValidationError:
+        _ok(True, "report ~70 m away is refused when the radius is 50 m")
+    frappe.set_user("Administrator")
+    frappe.db.set_single_value("Masar Settings", "max_visit_distance_m", 100)
+    frappe.set_user(email)
+    rg = api.report_stop(dn2, "Arrived", latitude=30.0505, longitude=31.2505)
+    pv = frappe.db.get_value("Delivery Proof", rg["proof"], ["geo_verified", "distance_m"], as_dict=True)
+    _ok(pv.geo_verified == 1 and pv.distance_m < 100, "report at the customer is saved geo-verified with its distance (got %r m)" % pv.distance_m)
+    # a stop without saved coordinates stays allowed, unverified (already covered by the earlier reports)
+    _ok(frappe.db.get_value("Delivery Proof", proof, "geo_verified") in (0, None), "stop without coordinates records unverified")
+
+    # ---- signature lands on the Sales Invoice too
+    frappe.set_user("Administrator")
+    from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice as _make_si
+    dn_doc = frappe.get_doc("Delivery Note", dn)
+    if dn_doc.docstatus == 0:
+        dn_doc.submit()
+    si_main = _make_si(dn)
+    si_main.insert(ignore_permissions=True)
+    si_main.submit()
+    frappe.set_user(email)
+    asig = api.attach_proof(proof, "signature", "sig.png", png)
+    _ok(si_main.name in (asig.get("invoices") or []), "signature attach reports the linked invoice")
+    _ok(frappe.db.exists("File", {"attached_to_doctype": "Sales Invoice", "attached_to_name": si_main.name,
+                                  "file_name": "sig.png"}), "signature file is attached to the Sales Invoice")
+
+    # ---- driver efficiency: visits, distance, sales per visit and per km
+    frappe.set_user("Administrator")
+    from fleet_track.fleet_track.report.driver_efficiency.driver_efficiency import get_data as eff
+    er = [r for r in eff(t, t) if r["driver"] == drv][0]
+    all_proofs = frappe.get_all("Delivery Proof", filters={"driver": drv, "creation": [">=", t]}, fields=["status"])
+    _ok(er["visits"] == len(all_proofs), "efficiency counts every visit of the day (%s)" % er["visits"])
+    _ok(er["delivered"] == len([x for x in all_proofs if x["status"] == "Delivered"])
+        and er["failed"] == len([x for x in all_proofs if x["status"] == "Failed"]),
+        "efficiency delivered/failed match the proofs")
+    _ok(er["distance_km"] > 0, "efficiency computes the distance driven")
+    _ok(er["sold"] >= 100, "efficiency sums the invoiced amounts of delivered notes (got %s)" % er["sold"])
+    _ok(round(er["sales_per_visit"], 2) == round(er["sold"] / er["delivered"], 2), "sales per visit = sold / delivered")
+    _ok(round(er["sales_per_km"], 2) == round(er["sold"] / er["distance_km"], 2), "sales per km = sold / km")
+    eff_d = eff(t, t, driver=drv)
+    _ok(len(eff_d) == 1 and eff_d[0]["driver"] == drv, "efficiency driver filter narrows to one driver")
+
     # ---- the three reports must also open through ERPNext's own report loader (the way the desk opens them)
     from frappe.desk.query_report import run as run_report
     co = frappe.db.get_value("Company", {}, "name")
@@ -572,6 +637,7 @@ def run():
         ("Monthly Revenue and Collection", {"company": co, "from_date": "2020-01-01", "to_date": "2030-12-31"}),
         ("Overdue Debts", {"company": co, "as_of": "2030-12-31"}),
         ("Item Cost Breakdown", {"company": co, "from_date": "2020-01-01", "to_date": "2030-12-31"}),
+        ("Driver Efficiency", {"from_date": "2020-01-01", "to_date": "2030-12-31"}),
         ("Lease Liability Schedule", {"payment": 1000, "periods": 36, "payments_per_year": "12", "annual_rate": 12, "start_date": "2026-01-01"}),
     ):
         res = run_report(rname, filters=flt)

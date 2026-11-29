@@ -14,6 +14,8 @@ const _ar = {
   'shift_open_since': 'وردية مفتوحة من', 'shift_done': 'الوردية اتقفلت', 'on_shift': 'في وردية',
   'offline_banner': 'أوفلاين — شغلك بيتحفظ على الموبايل وهيتبعت لما النت يرجع', 'from_cache': 'آخر بيانات محفوظة على الموبايل',
   'yesterday': 'أمبارح', 'visits_n': 'زيارة', 'pts_n': 'نقطة مسار', 'delivered_of': 'من',
+  'plan': 'خطة الزيارات', 'print_receipt': 'اطبع الإيصال', 'refused': 'السيرفر رفض التقرير',
+  'no_trips_day': 'مفيش زيارات في اليوم ده', 'receipt': 'إيصال تحصيل',
   'bad_login': 'السيرفر أو بيانات الدخول غلط', 'no_access': 'الحساب ده مش مربوط بسائق أو مدير', 'signin': 'دخول', 'signout': 'خروج',
   'waiting_sync': 'في انتظار المزامنة', 'synced': 'تمت المزامنة', 'saved_offline': 'اتحفظ على الموبايل وهيتبعت لما النت يرجع', 'sync_now': 'زامن دلوقتي',
   'api_key': 'مفتاح API', 'api_secret': 'السر',
@@ -45,6 +47,8 @@ const _en = {
   'shift_open_since': 'Shift open since', 'shift_done': 'Shift closed', 'on_shift': 'on shift',
   'offline_banner': 'Offline — your work is saved on the phone and will send when the signal is back', 'from_cache': 'Last data saved on the phone',
   'yesterday': 'Yesterday', 'visits_n': 'visits', 'pts_n': 'route points', 'delivered_of': 'of',
+  'plan': 'Visit plan', 'print_receipt': 'Print receipt', 'refused': 'The server refused the report',
+  'no_trips_day': 'No visits on this day', 'receipt': 'Collection receipt',
   'bad_login': 'Wrong server or sign-in details', 'no_access': 'This account is not linked to a driver or a manager', 'signin': 'Sign in', 'signout': 'Sign out',
   'waiting_sync': 'waiting to sync', 'synced': 'Synced', 'saved_offline': 'Saved on the phone. It will send when the signal is back', 'sync_now': 'Sync now',
   'api_key': 'API key', 'api_secret': 'API secret',
@@ -78,6 +82,7 @@ class Stop {
   final String eta;
   String status = 'pending';
   String? reason;
+  double cashCollected = 0;
   Stop(this.idx, this.customer, this.address, this.dn, this.pos, this.amount, this.eta);
 }
 
@@ -113,6 +118,11 @@ class AppState extends ChangeNotifier {
     queue = (jsonDecode(p.getString('queue') ?? '[]') as List<dynamic>).cast<Map<String, dynamic>>();
   }
 
+  void dismissRefusal() {
+    lastRefusal = '';
+    notifyListeners();
+  }
+
   void toggleLang() {
     lang = lang == 'ar' ? 'en' : 'ar';
     SharedPreferences.getInstance().then((p) => p.setString('lang', lang));
@@ -136,7 +146,7 @@ class AppState extends ChangeNotifier {
     await tracker.stop();
     await api.signOut();
     queue = [];
-    online = true; lastSyncAt = null; tripsFromCache = false; teamRows = []; routesByDay = {};
+    online = true; lastSyncAt = null; tripsFromCache = false; teamRows = []; routesByDay = {}; lastRefusal = ''; trips = [];
     shiftOn = false; stops = []; userName = ''; isDriver = isManager = canReports = false;
     notifyListeners();
   }
@@ -145,6 +155,8 @@ class AppState extends ChangeNotifier {
   bool online = true;
   DateTime? lastSyncAt;
   bool tripsFromCache = false;
+  String lastRefusal = '';
+  List<dynamic> trips = [];
 
   // ---- offline queue: reports that could not reach the server wait here and are sent again, once each
   List<Map<String, dynamic>> queue = [];
@@ -168,14 +180,20 @@ class AppState extends ChangeNotifier {
     try {
       while (queue.isNotEmpty) {
         final q = queue.first;
-        final proof = await api.reportStop(q['dn'], q['status'],
-            lat: (q['lat'] as num?)?.toDouble(), lng: (q['lng'] as num?)?.toDouble(),
-            reason: q['reason'], cash: (q['cash'] as num).toDouble(), clientRef: q['ref']);
-        if (proof != null) {
-          if (q['photo'] != null) await api.attachProof(proof, 'photo', 'photo.jpg', base64Decode(q['photo']));
-          if (q['signature'] != null) await api.attachProof(proof, 'signature', 'signature.png', base64Decode(q['signature']));
+        try {
+          final proof = await api.reportStop(q['dn'], q['status'],
+              lat: (q['lat'] as num?)?.toDouble(), lng: (q['lng'] as num?)?.toDouble(),
+              reason: q['reason'], cash: (q['cash'] as num).toDouble(), clientRef: q['ref']);
+          if (proof != null) {
+            if (q['photo'] != null) await api.attachProof(proof, 'photo', 'photo.jpg', base64Decode(q['photo']));
+            if (q['signature'] != null) await api.attachProof(proof, 'signature', 'signature.png', base64Decode(q['signature']));
+          }
+          queue.removeAt(0);
+        } on RefusedError catch (e) {
+          // the server refused it for good (for example: too far from the customer): drop it and tell the driver
+          queue.removeAt(0);
+          lastRefusal = e.message;
         }
-        queue.removeAt(0);
         await _saveQueue();
         notifyListeners();
       }
@@ -290,12 +308,14 @@ class AppState extends ChangeNotifier {
       await p.setString('trips_cache', jsonEncode(trips));
       online = true;
       tripsFromCache = false;
+      this.trips = trips;
       stops = stopsFromTrips(trips);
     } catch (_) {
       final p = await SharedPreferences.getInstance();
       final cached = p.getString('trips_cache');
       if (cached != null) {
-        stops = stopsFromTrips(jsonDecode(cached) as List<dynamic>);
+        trips = jsonDecode(cached) as List<dynamic>;
+        stops = stopsFromTrips(trips);
         tripsFromCache = true;
       }
       online = false;
@@ -333,6 +353,7 @@ class AppState extends ChangeNotifier {
   Future<void> setStatus(Stop s, String st, {String? reason, double cash = 0, double? lat, double? lng, List<int>? photo, List<int>? signature}) async {
     s.status = st;
     s.reason = reason;
+    if (st == 'delivered') s.cashCollected = cash;
     if (st == 'delivered') collected += cash;
     notifyListeners();
     if (!kDemo && s.dn.isNotEmpty) {
@@ -413,6 +434,44 @@ List<Map<String, dynamic>> demoRoutes() {
     ['Arrived', '12:50:41', ar ? 'بقالة روضة' : 'Rawda Grocery', 0, null],
   ], 38.2));
   return rows;
+}
+
+
+/// Nearest-neighbor order for a day's stops, starting from the driver's position
+/// (or the first stop when no position is known). Pure and unit-tested.
+List<Stop> orderStops(List<Stop> stops, LatLng? start) {
+  final rest = List<Stop>.from(stops);
+  final out = <Stop>[];
+  var cur = start;
+  while (rest.isNotEmpty) {
+    var best = 0;
+    if (cur != null) {
+      var bestD = double.infinity;
+      for (var i = 0; i < rest.length; i++) {
+        final d = Distance().as(LengthUnit.Meter, cur, rest[i].pos);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+    }
+    cur = rest[best].pos;
+    out.add(rest.removeAt(best));
+  }
+  return out;
+}
+
+/// The day (yyyy-mm-dd) a trip belongs to, from its departure_time.
+String tripDay(dynamic trip) => '${trip['departure_time'] ?? ''}'.split(' ').first;
+
+/// Stops of the trips of one day, with their original order.
+List<Stop> stopsForDay(List<dynamic> trips, String day) {
+  final out = <Stop>[];
+  for (final tr in trips) {
+    if (tripDay(tr) != day) continue;
+    for (final s in (tr['stops'] as List<dynamic>)) {
+      out.add(Stop(out.length + 1, '${s['customer'] ?? ''}', '${s['address'] ?? ''}', '${s['delivery_note'] ?? ''}',
+          LatLng((s['lat'] ?? 30.0).toDouble(), (s['lng'] ?? 31.2).toDouble()), 0, '${s['estimated_arrival'] ?? ''}'));
+    }
+  }
+  return out;
 }
 
 final S = AppState();

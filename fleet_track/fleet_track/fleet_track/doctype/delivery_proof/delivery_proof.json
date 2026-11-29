@@ -85,6 +85,20 @@
    "read_only": 1,
    "search_index": 1,
    "description": "Made by the app once per report so a retry never creates a second proof"
+  },
+  {
+   "fieldname": "geo_verified",
+   "fieldtype": "Check",
+   "label": "Geo Verified",
+   "read_only": 1,
+   "in_list_view": 0,
+   "description": "1 when the driver's GPS was within the allowed distance of the customer"
+  },
+  {
+   "fieldname": "distance_m",
+   "fieldtype": "Float",
+   "label": "Distance From Customer (m)",
+   "read_only": 1
   }
  ],
  "permissions": [

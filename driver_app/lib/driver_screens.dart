@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,8 +9,24 @@ import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'manager_screens.dart';
+import 'plan_screen.dart';
+import 'receipt.dart';
 
 Color stColor(String s) => {'pending': C.sub, 'arrived': C.amber, 'delivered': C.green, 'failed': C.red}[s]!;
+
+/// The driver's current GPS fix, or null when permission or the sensor is unavailable.
+/// Works offline (GPS is local to the phone).
+Future<LatLng?> currentPos() async {
+  try {
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+    final p = await Geolocator.getCurrentPosition();
+    return LatLng(p.latitude, p.longitude);
+  } catch (_) {
+    return null;
+  }
+}
 
 class Login extends StatefulWidget {
   const Login({super.key});
@@ -191,6 +208,15 @@ class _DriverHomeState extends State<DriverHome> {
               TextButton(onPressed: () async { await S.flushQueue(); if (!kDemo) await S.loadReal(); }, child: Text(S.t('sync_now'))),
             ])),
           ),
+          if (!kDemo && S.lastRefusal.isNotEmpty) Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Panel(child: Row(children: [
+              const Icon(Icons.error_rounded, color: C.red),
+              const SizedBox(width: 10),
+              Expanded(child: Text('${S.t('refused')}: ${S.lastRefusal}', style: const TextStyle(fontWeight: FontWeight.w700))),
+              IconButton(icon: const Icon(Icons.close_rounded, color: C.sub), onPressed: S.dismissRefusal),
+            ])),
+          ),
           const SizedBox(height: 14),
           Panel(
             child: Row(children: [
@@ -215,6 +241,9 @@ class _DriverHomeState extends State<DriverHome> {
           const SizedBox(height: 14),
           BigButton(S.shiftOn ? S.t('end_shift') : S.t('start_shift'), S.shiftOn ? Icons.stop_rounded : Icons.play_arrow_rounded,
               S.shiftOn ? C.red : C.teal, onTap: S.shiftOn ? endShift : S.toggleShift),
+          const SizedBox(height: 10),
+          BigButton(S.t('plan'), Icons.alt_route_rounded, C.teal, outlined: true,
+              onTap: () => Navigator.of(context).push(softRoute(const PlanScreen()))),
           const SizedBox(height: 18),
           for (final s in S.stops) _StopCard(s),
         ]),
@@ -289,7 +318,10 @@ class _StopDetailState extends State<StopDetail> {
   }
 
   void navigate() => Navigator.of(context).push(softRoute(RouteMap(s)));
-  Future<void> arrived() => S.setStatus(s, 'arrived');
+  Future<void> arrived() async {
+    final pos = kDemo ? null : await currentPos();
+    await S.setStatus(s, 'arrived', lat: pos?.latitude, lng: pos?.longitude);
+  }
   Future<void> delivered() async {
     final ok = await Navigator.of(context).push<bool>(softRoute(DeliverySheet(s)));
     if (ok == true && mounted) Navigator.of(context).pop();
@@ -300,7 +332,8 @@ class _StopDetailState extends State<StopDetail> {
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (_) => const ReasonSheet());
     if (r != null) {
-      await S.setStatus(s, 'failed', reason: r);
+      final pos = kDemo ? null : await currentPos();
+      await S.setStatus(s, 'failed', reason: r, lat: pos?.latitude, lng: pos?.longitude);
       if (mounted) Navigator.of(context).pop();
     }
   }
@@ -343,6 +376,11 @@ class _StopDetailState extends State<StopDetail> {
               BigButton(S.t('btn_delivered'), Icons.check_circle_rounded, C.green, onTap: s.status == 'arrived' ? delivered : null),
               const SizedBox(height: 12),
               BigButton(S.t('btn_failed'), Icons.cancel_rounded, C.red, outlined: true, onTap: s.status == 'arrived' ? failed : null),
+              if (s.status == 'delivered') ...[
+                const SizedBox(height: 12),
+                BigButton(S.t('print_receipt'), Icons.print_rounded, C.teal, outlined: true,
+                    onTap: () => printReceipt(s, kDemo ? 'Ahmed' : S.userName)),
+              ],
             ]),
           ),
         ),
@@ -388,7 +426,9 @@ class _DeliverySheetState extends State<DeliverySheet> {
 
   Future<void> confirm() async {
     final sigBytes = kDemo ? null : await sig.currentState?.toPng();
-    await S.setStatus(widget.s, 'delivered', cash: double.tryParse(cash.text) ?? 0, photo: photoBytes, signature: sigBytes);
+    final pos = kDemo ? null : await currentPos();
+    await S.setStatus(widget.s, 'delivered', cash: double.tryParse(cash.text) ?? 0,
+        lat: pos?.latitude, lng: pos?.longitude, photo: photoBytes, signature: sigBytes);
     if (mounted) Navigator.of(context).pop(true);
   }
 

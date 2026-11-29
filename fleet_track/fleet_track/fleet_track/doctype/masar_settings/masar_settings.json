@@ -1,0 +1,31 @@
+{
+ "doctype": "DocType",
+ "name": "Masar Settings",
+ "module": "Fleet Track",
+ "creation": "2026-11-29 00:00:00",
+ "modified": "2026-11-29 00:00:00",
+ "engine": "InnoDB",
+ "istable": 0,
+ "issingle": 1,
+ "fields": [
+  {
+   "fieldname": "max_visit_distance_m",
+   "fieldtype": "Int",
+   "label": "Max Visit Distance (m)",
+   "default": "100",
+   "description": "A visit (Arrived / Delivered / Failed) is recorded only when the driver's GPS is within this distance of the customer's location. Stops without saved coordinates are always allowed and marked unverified."
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Fleet Manager",
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1
+  }
+ ]
+}

@@ -6,6 +6,14 @@ const bool kDemo = bool.fromEnvironment('DEMO');
 
 class AuthError implements Exception {}
 
+/// The server understood the report but refused it (for example: too far from the customer).
+class RefusedError implements Exception {
+  final String message;
+  RefusedError(this.message);
+  @override
+  String toString() => message;
+}
+
 class Api {
   String server = '', key = '', secret = '';
   Future<void> load() async {
@@ -74,7 +82,18 @@ class Api {
             }))
         .timeout(const Duration(seconds: 20));
     if (r.statusCode >= 500) throw Exception('HTTP ${r.statusCode}');
-    if (r.statusCode != 200) return null;
+    if (r.statusCode != 200) {
+      String msg = 'HTTP ${r.statusCode}';
+      try {
+        final b = jsonDecode(r.body);
+        final sm = b['_server_messages'];
+        if (sm != null) {
+          final m = jsonDecode(sm[0]);
+          msg = m['message'] ?? msg;
+        }
+      } catch (_) {}
+      throw RefusedError(msg); // refused for good: the caller drops it from the queue and tells the driver
+    }
     return (jsonDecode(r.body)['message']['proof'] as String?);
   }
 

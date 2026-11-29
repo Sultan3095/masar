@@ -7,6 +7,26 @@ from frappe import _
 from frappe.utils import add_days, get_datetime, now_datetime
 
 
+def _haversine_m(lat1, lng1, lat2, lng2):
+    """Distance in meters between two GPS points."""
+    from math import asin, cos, radians, sin, sqrt
+
+    la1, lo1, la2, lo2 = radians(lat1), radians(lng1), radians(lat2), radians(lng2)
+    h = sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2
+    return 6371000 * 2 * asin(sqrt(h))
+
+
+def _stop_location(drv, delivery_note):
+    """The saved customer coordinates of this driver's stop for the Delivery Note (latest trip), or None."""
+    rows = frappe.db.sql(
+        """SELECT s.lat, s.lng FROM `tabDelivery Stop` s JOIN `tabDelivery Trip` t ON t.name = s.parent
+           WHERE s.delivery_note = %s AND t.driver = %s AND t.docstatus < 2
+           ORDER BY t.departure_time DESC LIMIT 1""", (delivery_note, drv), as_dict=True)
+    if rows and rows[0].get("lat") and rows[0].get("lng"):
+        return rows[0]["lat"], rows[0]["lng"]
+    return None
+
+
 def _driver_for_user():
     emp = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
     drv = frappe.db.get_value("Driver", {"employee": emp}, "name") if emp else None
@@ -103,8 +123,24 @@ def report_stop(delivery_note, status, latitude=None, longitude=None,
     if status == "Failed" and not failure_reason:
         frappe.throw(_("Failure reason is required"))
     _own_delivery_note(drv, delivery_note)
+    # A visit is recorded only at the customer: within the allowed distance of the stop's saved
+    # coordinates (Masar Settings, default 100 m). Stops without saved coordinates are allowed and
+    # left unverified. GPS-less reports on a located stop are refused.
+    geo_verified, distance_m = 0, None
+    stop_loc = _stop_location(drv, delivery_note)
+    if stop_loc:
+        if latitude is None or longitude is None:
+            frappe.throw(_("Your location is required: a visit is recorded only at the customer"))
+        distance_m = _haversine_m(float(latitude), float(longitude), stop_loc[0], stop_loc[1])
+        radius = float(frappe.db.get_single_value("Masar Settings", "max_visit_distance_m") or 100)
+        if distance_m > radius:
+            frappe.throw(
+                _("You are {0} m from the customer. A visit is recorded only within {1} m.").format(
+                    int(distance_m), int(radius)))
+        geo_verified = 1
     proof = frappe.get_doc({
         "doctype": "Delivery Proof", "delivery_note": delivery_note, "driver": drv,
+        "geo_verified": geo_verified, "distance_m": distance_m,
         "status": status, "failure_reason": failure_reason,
         "latitude": latitude, "longitude": longitude,
         "cash_collected": cash_collected, "signature": signature, "photo": photo,
@@ -394,10 +430,24 @@ def attach_proof(proof, kind, filename, content_b64):
                         "attached_to_doctype": "Delivery Proof", "attached_to_name": proof,
                         "attached_to_field": kind, "is_private": 1}).insert(ignore_permissions=True)
     doc.db_set(kind, f.file_url)
+    invoices = []
+    if kind == "signature":
+        # the customer's signature also lands on every submitted Sales Invoice linked to this delivery
+        invoices = frappe.db.sql_list(
+            """SELECT DISTINCT i.parent FROM `tabSales Invoice Item` i
+               JOIN `tabSales Invoice` si ON si.name = i.parent
+               WHERE i.delivery_note = %s AND si.docstatus = 1""", doc.delivery_note)
+        for inv in invoices:
+            frappe.get_doc({"doctype": "File", "file_name": filename, "content": data,
+                            "attached_to_doctype": "Sales Invoice", "attached_to_name": inv,
+                            "is_private": 1}).insert(ignore_permissions=True)
     if doc.payment_entry and frappe.db.get_value("Payment Entry", doc.payment_entry, "docstatus") == 0:
         rem = frappe.db.get_value("Payment Entry", doc.payment_entry, "remarks") or ""
         frappe.db.set_value("Payment Entry", doc.payment_entry, "remarks", f"{rem} {kind.capitalize()}: {f.file_url}")
-    return {"file_url": f.file_url}
+    out = {"file_url": f.file_url}
+    if invoices:
+        out["invoices"] = invoices
+    return out
 
 
 @frappe.whitelist()
@@ -474,6 +524,7 @@ APP_REPORTS = (
     "Overdue Debts",
     "Item Cost Breakdown",
     "Driver Shift Close",
+    "Driver Efficiency",
 )
 
 
