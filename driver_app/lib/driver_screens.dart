@@ -8,6 +8,7 @@ import 'api.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'bio.dart';
 import 'manager_screens.dart';
 import 'plan_screen.dart';
 import 'receipt.dart';
@@ -189,6 +190,18 @@ class _DriverHomeState extends State<DriverHome> {
               Text(kDemo ? (S.lang == 'ar' ? 'أحمد' : 'Ahmed') : S.userName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
             ])),
             TextButton(onPressed: S.toggleLang, child: Text(S.t('lang'), style: const TextStyle(color: C.teal, fontWeight: FontWeight.w700))),
+            if (!kDemo) IconButton(
+              tooltip: S.t('bio_lock'),
+              icon: Icon(S.bioLock ? Icons.lock_rounded : Icons.fingerprint_rounded, color: S.bioLock ? C.teal : C.sub),
+              onPressed: () async {
+                if (!S.bioLock && !await BioAuth.available()) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.t('bio_none'))));
+                  return;
+                }
+                await S.setBioLock(!S.bioLock);
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.t(S.bioLock ? 'bio_on' : 'bio_off'))));
+              },
+            ),
             if (!kDemo) IconButton(tooltip: S.t('signout'), icon: const Icon(Icons.logout_rounded, color: C.sub), onPressed: () async {
               await S.signOut();
               if (context.mounted) Navigator.of(context).pushReplacement(softRoute(const Login()));

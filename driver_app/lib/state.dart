@@ -15,7 +15,7 @@ const _ar = {
   'offline_banner': 'أوفلاين — شغلك بيتحفظ على الموبايل وهيتبعت لما النت يرجع', 'from_cache': 'آخر بيانات محفوظة على الموبايل',
   'yesterday': 'أمبارح', 'visits_n': 'زيارة', 'pts_n': 'نقطة مسار', 'delivered_of': 'من',
   'plan': 'خطة الزيارات', 'print_receipt': 'اطبع الإيصال', 'refused': 'السيرفر رفض التقرير',
-  'no_trips_day': 'مفيش زيارات في اليوم ده', 'receipt': 'إيصال تحصيل', 'thanks': 'شكراً لتعاملكم معنا',
+  'no_trips_day': 'مفيش زيارات في اليوم ده', 'receipt': 'إيصال تحصيل', 'thanks': 'شكراً لتعاملكم معنا', 'bio_lock': 'قفل البصمة', 'bio_unlock': 'افتح بالبصمة أو رمز قفل الموبايل', 'bio_unlock_btn': 'فتح', 'bio_none': 'الموبايل ده مفيهوش بصمة أو قفل مفعّل', 'bio_on': 'قفل البصمة اتفعّل', 'bio_off': 'قفل البصمة اتشال',
   'bad_login': 'السيرفر أو بيانات الدخول غلط', 'no_access': 'الحساب ده مش مربوط بسائق أو مدير', 'signin': 'دخول', 'signout': 'خروج',
   'waiting_sync': 'في انتظار المزامنة', 'synced': 'تمت المزامنة', 'saved_offline': 'اتحفظ على الموبايل وهيتبعت لما النت يرجع', 'sync_now': 'زامن دلوقتي',
   'api_key': 'مفتاح API', 'api_secret': 'السر',
@@ -48,7 +48,7 @@ const _en = {
   'offline_banner': 'Offline — your work is saved on the phone and will send when the signal is back', 'from_cache': 'Last data saved on the phone',
   'yesterday': 'Yesterday', 'visits_n': 'visits', 'pts_n': 'route points', 'delivered_of': 'of',
   'plan': 'Visit plan', 'print_receipt': 'Print receipt', 'refused': 'The server refused the report',
-  'no_trips_day': 'No visits on this day', 'receipt': 'Collection receipt', 'thanks': 'Thank you',
+  'no_trips_day': 'No visits on this day', 'receipt': 'Collection receipt', 'thanks': 'Thank you', 'bio_lock': 'Fingerprint lock', 'bio_unlock': 'Unlock with fingerprint or device PIN', 'bio_unlock_btn': 'Unlock', 'bio_none': 'No fingerprint or lock is set up on this phone', 'bio_on': 'Fingerprint lock is on', 'bio_off': 'Fingerprint lock removed',
   'bad_login': 'Wrong server or sign-in details', 'no_access': 'This account is not linked to a driver or a manager', 'signin': 'Sign in', 'signout': 'Sign out',
   'waiting_sync': 'waiting to sync', 'synced': 'Synced', 'saved_offline': 'Saved on the phone. It will send when the signal is back', 'sync_now': 'Sync now',
   'api_key': 'API key', 'api_secret': 'API secret',
@@ -156,6 +156,21 @@ class AppState extends ChangeNotifier {
   DateTime? lastSyncAt;
   bool tripsFromCache = false;
   String lastRefusal = '';
+  /// Fingerprint lock: when on, the app asks for the phone's unlock on start. Default off.
+  bool bioLock = false;
+
+  Future<void> loadBio() async {
+    final p = await SharedPreferences.getInstance();
+    bioLock = p.getBool('bio_lock') ?? false;
+  }
+
+  Future<void> setBioLock(bool v) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('bio_lock', v);
+    bioLock = v;
+    notifyListeners();
+  }
+
   /// Receipt branding, cached on the phone so receipts print offline too.
   String receiptCompany = '', receiptLogo = '';
   List<dynamic> trips = [];

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'state.dart';
 import 'manager_screens.dart';
+import 'plan_screen.dart';
 import 'driver_screens.dart';
 import 'theme.dart';
 
@@ -42,6 +43,16 @@ Future<void> runDemo() async {
   await _w(10);
   _cap('٨. التقدم اتحدث: توقف اتسلم', '8. Progress updated: one stop done');
   await _w(3);
+  _cap('٨-أ. إيصال التحصيل: زرار الطباعة بعد التسليم', '8a. Collection receipt: print button after delivery');
+  navKey.currentState!.push(softRoute(StopDetail(s1)));
+  await _w(5);
+  navKey.currentState!.pop();
+  await _w(1);
+  _cap('٨-ب. خطة الزيارات: المسار مرسوم بالترتيب الأقرب', '8b. Visit plan: the route drawn nearest-first');
+  navKey.currentState!.push(softRoute(const PlanScreen()));
+  await _w(7);
+  navKey.currentState!.pop();
+  await _w(1);
   final s2 = S.stops[1];
   _cap('٩. التوقف التاني: العميل مش موجود', '9. Second stop: delivery fails');
   navKey.currentState!.push(softRoute(StopDetail(s2)));
