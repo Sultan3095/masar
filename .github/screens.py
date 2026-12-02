@@ -79,19 +79,26 @@ with sync_playwright() as p:
             pg.screenshot(path=f"shots/{prefix}{name}_FAILED.png")
 
     snap("")
-    # Arabic pass: switch the desk language, capture the same pages in Arabic/RTL, switch back
-    try:
-        r = pg.request.put(base + "/api/resource/User/Administrator", data={"language": "ar"})
-        print("language ar:", r.status)
+    # Arabic pass: switch the desk language through the desk session itself (the raw REST PUT
+    # needs a CSRF token; frappe.call inside the page carries it), capture in Arabic/RTL, switch back
+    def set_lang(lang):
+        pg.goto(base + "/app")
+        pg.wait_for_timeout(3000)
+        ok = pg.evaluate("""async (lang) => {
+            const r = await frappe.call('frappe.client.set_value', {doctype: 'User', name: 'Administrator', fieldname: 'language', value: lang});
+            return !!(r && r.message);
+        }""", lang)
+        print("language", lang, ":", ok)
         pg.goto(base + "/app")
         pg.wait_for_timeout(5000)
+
+    try:
+        set_lang("ar")
         snap("ar_")
     except Exception as e:
         print("ARABIC PASS FAILED", str(e)[:200])
-    finally:
-        try:
-            r = pg.request.put(base + "/api/resource/User/Administrator", data={"language": "en"})
-            print("language en:", r.status)
-        except Exception as e2:
-            print("language restore failed", str(e2)[:200])
+    try:
+        set_lang("en")
+    except Exception as e2:
+        print("language restore failed", str(e2)[:200])
     b.close()
