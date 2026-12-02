@@ -2,7 +2,7 @@ name: ERPNext desk screenshots (real ERPNext, test data)
 on:
   workflow_dispatch:
   push:
-    branches: [masar-final]
+    branches: [masar-final, shots-guide]
     paths: ["fleet_track/**", ".github/screens.py", ".github/workflows/desk-shots.yml"]
 jobs:
   shots:

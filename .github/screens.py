@@ -17,6 +17,8 @@ shots = [
     ("14_overdue_debts", f"/app/query-report/Overdue%20Debts?company={co}&as_of=2030-12-31", ".report-summary"),
     ("15_item_cost_breakdown", f"/app/query-report/Item%20Cost%20Breakdown?company={co}&from_date=2020-01-01&to_date=2030-12-31", ".report-summary"),
     ("16_supplier_statement", f"/app/query-report/Supplier%20Statement?company={co}&party=Masar%20Test%20Supplier&from_date=2020-01-01&to_date=2030-12-31", ".report-summary"),
+    ("17_driver_efficiency", "/app/query-report/Driver%20Efficiency?from_date=2020-01-01&to_date=2030-12-31", ".dt-scrollable"),
+    ("18_masar_settings", "/app/masar-settings", ".layout-main"),
     ("06_driver_shift_list", "/app/driver-shift", ".list-row"),
     ("07_delivery_proof_list", "/app/delivery-proof", ".list-row"),
 ]
@@ -43,7 +45,12 @@ with sync_playwright() as p:
     except Exception:
         pg.wait_for_selector(".page-head, .layout-main, .navbar", timeout=90000)
     pg.wait_for_timeout(3000)
-    for name, url, wait in shots:
+
+    def snap(prefix):
+        for name, url, wait in shots:
+            take(prefix, name, url, wait)
+
+    def take(prefix, name, url, wait):
         try:
             pg.goto(base + url)
             pg.wait_for_timeout(2000)
@@ -54,10 +61,10 @@ with sync_playwright() as p:
             }""")
             pg.wait_for_selector(wait, timeout=60000)
             pg.wait_for_timeout(4000)
-            pg.screenshot(path=f"shots/{name}.png")
-            print("OK", name)
+            pg.screenshot(path=f"shots/{prefix}{name}.png")
+            print("OK", prefix + name)
         except Exception as e:
-            print("FAILED", name, str(e)[:200])
+            print("FAILED", prefix + name, str(e)[:200])
             try:
                 print("DIAG", name, pg.evaluate("""() => ({
                     loaded: !!(frappe.ui.form.handlers && frappe.ui.form.handlers['Sales Invoice'] && Object.keys(frappe.ui.form.handlers['Sales Invoice']).length),
@@ -69,5 +76,22 @@ with sync_playwright() as p:
                 })"""))
             except Exception as e2:
                 print("DIAG failed", str(e2)[:200])
-            pg.screenshot(path=f"shots/{name}_FAILED.png")
+            pg.screenshot(path=f"shots/{prefix}{name}_FAILED.png")
+
+    snap("")
+    # Arabic pass: switch the desk language, capture the same pages in Arabic/RTL, switch back
+    try:
+        r = pg.request.put(base + "/api/resource/User/Administrator", data={"language": "ar"})
+        print("language ar:", r.status)
+        pg.goto(base + "/app")
+        pg.wait_for_timeout(5000)
+        snap("ar_")
+    except Exception as e:
+        print("ARABIC PASS FAILED", str(e)[:200])
+    finally:
+        try:
+            r = pg.request.put(base + "/api/resource/User/Administrator", data={"language": "en"})
+            print("language en:", r.status)
+        except Exception as e2:
+            print("language restore failed", str(e2)[:200])
     b.close()

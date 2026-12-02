@@ -1,0 +1,16 @@
+name: Fingerprint lock screen shots (rendered)
+on:
+  workflow_dispatch:
+  push:
+    branches: [shots-guide, main]
+    paths: ["driver_app/**", ".github/workflows/lock-shot.yml"]
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: cd driver_app && flutter pub get && flutter test test/lock_shot_test.dart
+      - uses: actions/upload-artifact@v4
+        with: { name: masar-lock-screen, path: driver_app/lock_shots }
