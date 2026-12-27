@@ -4,7 +4,7 @@
 
 Driver and field-force tracking for ERPNext (v15 and v16). It has two parts:
 
-- `fleet_track/` is the Frappe app. It adds Driver Shift, Delivery Proof and Driver Location Log, a live map, and the reports below.
+- The repo root is the Frappe app (`fleet_track`), and bench installs it as `fleet_track`. It adds Driver Shift, Delivery Proof and Driver Location Log, a live map, and the reports below.
 - `driver_app/` is the Flutter app. Drivers see their trips and report stops. Managers see a dashboard, a live map and the reports. Arabic and English, switchable in the app.
 
 New on top of that:
@@ -30,7 +30,7 @@ Plain ERPNext script reports. They open from the desk and from the manager app (
 | Sales vs Collected | Sold, collected and outstanding per customer or invoice |
 | Lease Liability Schedule | Lease liability, interest and right-of-use depreciation |
 
-All amounts are in the company currency. Report names, labels and notes are translated to Arabic in `fleet_track/fleet_track/translations/ar.csv`.
+All amounts are in the company currency. Report names, labels and notes are translated to Arabic in `fleet_track/translations/ar.csv`.
 
 ## Install
 
@@ -55,7 +55,7 @@ Tested in CI on a clean ERPNext v15 and v16 site (install, report logic, desk sc
 
 نظام تتبّع السائقين والعمل الميداني لـ ERPNext (الإصدار 15 و16). يتكوّن من جزأين:
 
-- `fleet_track/` هو تطبيق Frappe. يضيف وردية السائق وإثبات التسليم وسجل موقع السائق وخريطة حية والتقارير المذكورة أدناه.
+- جذر الريبو هو تطبيق Frappe باسم `fleet_track`، وbench بيسطّبه بالاسم `fleet_track`. يضيف وردية السائق وإثبات التسليم وسجل موقع السائق وخريطة حية والتقارير المذكورة أدناه.
 - `driver_app/` هو تطبيق Flutter. السائق يرى رحلاته ويسجّل التسليمات، والمدير يرى لوحة المؤشرات والخريطة الحية والتقارير. التطبيق بالعربية والإنجليزية ويمكن التبديل بينهما.
 
 جديد فوق ذلك:
@@ -81,7 +81,7 @@ Tested in CI on a clean ERPNext v15 and v16 site (install, report logic, desk sc
 | المبيعات مقابل التحصيل | المبيعات والمحصّل والمتبقي لكل عميل أو فاتورة |
 | جدول التزام الإيجار | التزام الإيجار والفائدة وإهلاك أصل حق الاستخدام |
 
-كل المبالغ بعملة الشركة. أسماء التقارير والعناوين والملاحظات مترجمة للعربية في الملف `fleet_track/fleet_track/translations/ar.csv`.
+كل المبالغ بعملة الشركة. أسماء التقارير والعناوين والملاحظات مترجمة للعربية في الملف `fleet_track/translations/ar.csv`.
 
 ## التثبيت
 

@@ -40,7 +40,8 @@ jobs:
           bench set-config -g redis_queue redis://127.0.0.1:6379
           bench set-config -g redis_socketio redis://127.0.0.1:6379
           bench get-app --branch ${{ matrix.branch }} https://github.com/frappe/erpnext
-          cp -r $GITHUB_WORKSPACE/fleet_track apps/fleet_track
+          mkdir -p apps/fleet_track
+          git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C apps/fleet_track
           ./env/bin/pip install -q -e apps/fleet_track
           printf '\nfleet_track\n' >> sites/apps.txt
           bench new-site t.local --db-root-password root --admin-password admin --install-app erpnext
