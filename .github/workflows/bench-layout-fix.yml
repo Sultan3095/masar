@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  workflows: write
 jobs:
   restructure:
     if: github.ref == 'refs/heads/fix/bench-app-layout'
